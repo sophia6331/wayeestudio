@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<script>document.documentElement.dataset.theme=(function(){try{return sessionStorage.getItem('wayee-theme')}catch(e){}})()||'christmas'</script>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>完整照片牆｜微雨漫作 Wayee Studio</title>
+<meta name="description" content="微雨漫作的手作作品與上課照片。">
+<link rel="icon" href="public/images/logos/black.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Serif+TC:wght@500;600&family=Noto+Sans+TC:wght@400;500;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="assets/css/style.css">
+<link rel="stylesheet" href="theme/theme.css">
+</head>
+<body data-page="gallery" class="inner">
+<header class="site-header solid" id="header"></header>
+<main id="main">
+<section class="wall-intro wrap">
+  <nav class="crumbs" aria-label="目前位置"><a href="index.html">首頁</a><span>完整照片牆</span></nav>
+  <h1>完整照片牆</h1>
+  <p>每一件都是學員親手做的。挑一個項目或心情，看看大家做了什麼。</p>
+</section>
+<section class="wall-wrap" aria-label="照片牆">
+  <div class="filters" id="filters"></div>
+  <p class="count wrap" id="count" aria-live="polite"></p>
+  <ul class="wall" id="wall"></ul>
+  <div id="more" class="wall-end"></div>
+</section>
+<button class="float-line" data-link="line" aria-label="用 LINE 預約"></button>
+<dialog id="photo" class="photo-box" aria-label="照片">
+  <button class="close" data-close aria-label="關閉">×</button>
+  <img id="photoImg" alt="">
+  <ul class="tags" id="photoTags"></ul>
+</dialog>
+</main>
+<footer id="footer"></footer>
+<script src="assets/js/boot.js" data-run="theme/theme.js,assets/js/common.js,assets/js/gallery.js"></script>
+</body>
+</html>

@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<script>document.documentElement.dataset.theme='original';try{sessionStorage.setItem('wayee-theme','original')}catch(e){}</script>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>微雨漫作 Wayee Studio｜樹林手作教室</title>
+<meta name="description" content="新北樹林的手作教室：鉤針編織、肌理畫、黏土、羊毛氈、曼陀羅點點畫、石膏彩繪、扭扭棒。">
+<link rel="icon" href="public/images/logos/black.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Serif+TC:wght@500;600&family=Noto+Sans+TC:wght@400;500;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="assets/css/style.css">
+<link rel="stylesheet" href="theme/theme.css">
+</head>
+<body data-page="home">
+<header class="site-header" id="header"></header>
+
+<main>
+  <section class="hero" id="news" aria-roledescription="carousel" aria-label="最新活動">
+    <div id="slides"></div>
+    <div class="decor" aria-hidden="true"></div>
+    <div class="hero-tabs" id="heroTabs"></div>
+  </section>
+
+  <section class="band core" id="core">
+    <div class="wrap">
+      <h2>核心手作課程</h2>
+      <ul class="core-grid" id="coreGrid"></ul>
+      <p class="center"><a class="btn ghost" href="gallery.html">完整照片牆</a></p>
+    </div>
+  </section>
+
+  <section class="band cal" id="calendar">
+    <div class="decor" aria-hidden="true"></div>
+    <div class="wrap">
+      <div class="cal-head">
+        <h2>本月課程</h2>
+        <div class="month-nav">
+          <button id="prev" aria-label="上個月">‹</button>
+          <strong id="monthLabel" aria-live="polite"></strong>
+          <button id="next" aria-label="下個月">›</button>
+        </div>
+      </div>
+      <div class="hint-row"><p class="hint">點課程名稱就能報名。</p><button type="button" class="view-switch" id="viewSwitch" role="switch" aria-checked="false"><span class="track"><i></i></span>月曆檢視</button></div>
+      <div id="calBody"></div>
+    </div>
+  </section>
+
+  <section class="band wish" id="wish">
+    <div class="wrap">
+      <h2>許願課程</h2>
+      <p class="lead">這個月剛好沒有你想要的課程嗎？<br>許願給我們，揪團就開課！</p>
+      <ul class="wish-grid" id="wishGrid"></ul>
+    </div>
+  </section>
+
+  <section class="bleed about" id="about">
+    <div class="text"><h2 id="aboutTitle"></h2><div id="aboutText"></div></div>
+    <img id="aboutImg" alt="微雨漫作工作室門面" loading="lazy">
+  </section>
+
+  <section class="bleed contact" id="contact">
+    <img id="contactImg" alt="團體手作活動（示意照片）" loading="lazy">
+    <div class="text"><h2>聊聊合作</h2><ul class="services" id="services"></ul><button class="btn" data-link="line">用 LINE 聊聊</button></div>
+  </section>
+</main>
+
+<footer id="footer"></footer>
+
+<script src="assets/js/boot.js" data-run="theme/theme.js,assets/js/common.js,assets/js/home.js"></script>
+</body>
+</html>
