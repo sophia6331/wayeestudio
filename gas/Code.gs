@@ -73,7 +73,9 @@ function setPassword_(pw) {
 
 /* ───────── 網站內容（Data 工作表） ───────── */
 function sheet_(name, head) {
-  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const id = props_().getProperty('SHEET_ID');
+  const ss = id ? SpreadsheetApp.openById(id) : SpreadsheetApp.getActiveSpreadsheet();
+  if (!ss) throw new Error('找不到試算表：請在指令碼屬性新增 SHEET_ID');
   let sh = ss.getSheetByName(name);
   if (!sh) { sh = ss.insertSheet(name); if (head) { sh.appendRow(head); sh.setFrozenRows(1); } }
   return sh;
@@ -168,7 +170,7 @@ function uploadImage_(b) {
   if (!token || !repo) return { ok: false, error: '尚未設定 GH_TOKEN / GH_REPO，無法上傳照片' };
   const folder = String(b.folder || 'misc').replace(/[^a-zA-Z0-9_-]/g, '');
   const base = String(b.name || 'photo').replace(/\.[^.]+$/, '').replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 24) || 'photo';
-  const path = 'public/images/uploads/' + folder + '/' + Utilities.formatDate(new Date(), 'Asia/Taipei', 'yyyyMMddHHmmss') + '-' + base + '.jpg';
+  const path = 'public/images/uploads/' + folder + '/' + Utilities.formatDate(new Date(), 'Asia/Taipei', 'yyyyMMddHHmmss') + '-' + base + (b.ext === 'webp' ? '.webp' : '.jpg');
   const res = UrlFetchApp.fetch('https://api.github.com/repos/' + repo + '/contents/' + path.split('/').map(encodeURIComponent).join('/'), {
     method: 'put', contentType: 'application/json', muteHttpExceptions: true,
     headers: { Authorization: 'Bearer ' + token, Accept: 'application/vnd.github+json', 'User-Agent': 'wayee-admin' },
