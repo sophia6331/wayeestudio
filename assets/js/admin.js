@@ -38,7 +38,7 @@
       if (action === 'save') { db.data[payload.key] = payload.value; demoSave(db); return { ok: true }; }
       if (action === 'saveBooking') { db.bookings = db.bookings || demoBookings(); const b = payload.booking; if (!b.id) { b.id = M.uid('b'); b.source = 'manual'; b.createdAt = new Date().toISOString(); db.bookings.push(b); } else { const i = db.bookings.findIndex(x => x.id === b.id); if (i >= 0) db.bookings[i] = { ...db.bookings[i], ...b }; } demoSave(db); return { ok: true, id: b.id }; }
       if (action === 'deleteBooking') { db.bookings = (db.bookings || demoBookings()).filter(b => b.id !== payload.id); demoSave(db); return { ok: true }; }
-      if (action === 'upload') return { ok: true, path: `data:image/jpeg;base64,${payload.data}` };
+      if (action === 'upload') return { ok: true, path: `data:image/${payload.ext === 'webp' ? 'webp' : 'jpeg'};base64,${payload.data}` };
       return { ok: true };
     }
     const r = await fetch(CFG, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ action, token, ...payload }) });
@@ -82,17 +82,30 @@
   addEventListener('beforeunload', e => { if (dirty.size) { e.preventDefault(); e.returnValue = ''; } });
 
   /* ───── 圖片 ───── */
-  function resize(file, max = 1600, q = .85) {
+  /* 上傳前自動壓縮：長邊最多 2000px、WebP 品質 92；瀏覽器不支援輸出 WebP 時（例如 iPhone Safari）改存 JPG 品質 92 */
+  function resize(file, max = 2000, q = .92) {
     return new Promise((ok, no) => {
       const url = URL.createObjectURL(file), im = new Image();
-      im.onload = () => { const k = Math.min(1, (DEMO ? 700 : max) / Math.max(im.width, im.height)), c = document.createElement('canvas'); c.width = Math.round(im.width * k); c.height = Math.round(im.height * k); const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(im, 0, 0, c.width, c.height); URL.revokeObjectURL(url); ok(c.toDataURL('image/jpeg', DEMO ? .7 : q).split(',')[1]); };
+      im.onload = () => {
+        const k = Math.min(1, (DEMO ? 700 : max) / Math.max(im.width, im.height)), c = document.createElement('canvas');
+        c.width = Math.round(im.width * k); c.height = Math.round(im.height * k);
+        const g = c.getContext('2d');
+        const draw = () => { g.imageSmoothingQuality = 'high'; g.drawImage(im, 0, 0, c.width, c.height); };
+        draw();
+        let out = c.toDataURL('image/webp', DEMO ? .7 : q), ext = 'webp';
+        if (!out.startsWith('data:image/webp')) {   // JPG 沒有透明度，先鋪白底
+          g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); draw();
+          out = c.toDataURL('image/jpeg', DEMO ? .7 : q); ext = 'jpg';
+        }
+        URL.revokeObjectURL(url); ok({ url: out, data: out.split(',')[1], ext });
+      };
       im.onerror = () => no(new Error('讀不到這張圖片')); im.src = url;
     });
   }
   async function upload(file, folder) {
-    const data = await resize(file);
-    const r = await call('upload', { folder, name: file.name, data });
-    PREV[r.path] = `data:image/jpeg;base64,${data}`;
+    const img = await resize(file);
+    const r = await call('upload', { folder, name: file.name, data: img.data, ext: img.ext });
+    PREV[r.path] = img.url;
     return r.path;
   }
   /* 單張圖片欄位 */

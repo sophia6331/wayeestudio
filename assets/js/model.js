@@ -2,6 +2,11 @@
 (() => {
   const KEYS = ['hero', 'courses', 'schedule', 'crafts', 'photos', 'tagGroups', 'settings'];
   const uid = p => `${p}${Math.random().toString(36).slice(2, 8)}`;
+  const OLD_PNG = /(public\/images\/(?:首頁_核心手作課程\/扭扭棒|首頁_核心手作課程\/石膏彩繪|首頁_核心手作課程\/黏土手作|首頁_許願課程\/動物湯圓吊飾球|首頁_許願課程\/聖誕襪掛飾|首頁_關於微雨\/about))\.png/g;
+  const toWebp = o => Object.keys(o).forEach(k => {
+    const v = o[k];
+    if (typeof v === 'string') o[k] = v.replace(OLD_PNG, '$1.webp'); else if (v && typeof v === 'object') toWebp(v);
+  });
   const M = window.WAYEE_MODEL = {
     KEYS, uid,
     /* 後台儲存過的集合，會蓋掉 content.js 裡的範例；沒存過的集合沿用範例 */
@@ -10,6 +15,7 @@
       return M.normalize(D);
     },
     normalize(D) {
+      toWebp(D);   // Google Sheet 裡存的舊 .png 路徑，自動改指向壓縮後的 .webp
       const plain = {}, themed = {};
       Object.entries(D.courses || {}).forEach(([id, c]) => { if (c.page) themed[id] = { published: true, ...c }; else plain[id] = c; });
       D.courses = themed;
