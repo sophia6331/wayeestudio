@@ -14,7 +14,7 @@
   const tagHTML = tags => tags && tags.length ? `<span class="tags-on-img">${tags.map(t => `<span class="tag c${[...t].reduce((n, ch) => n + ch.charCodeAt(0), 0) % 4}">${esc(t)}</span>`).join('')}</span>` : '';
   const card = (c, tag, attr = '') => `<li><${tag} class="card" ${attr}><img src="${esc(c.image)}" alt="${esc(c.name)}"${c.pos ? ` style="object-position:${esc(c.pos)}"` : ''} loading="lazy">${c.pending ? '<span class="pending-mask">待更換</span>' : ''}<span class="label">${tagHTML(c.tags)}<b>${esc(c.name)}</b>${c.note ? `<span>${esc(c.note)}</span>` : ''}</span></${tag}></li>`;
   $('#coreGrid').innerHTML = D.core.map(c => card({ ...c, pending: false }, 'div')).join('');
-  $('#wishGrid').innerHTML = D.crafts.filter(c => c.wish).slice(0, 6).map(c => card({ ...c, image: c.images[0] }, 'a', `href="craft.html?id=${encodeURIComponent(c.id)}"`)).join('');
+  $('#wishGrid').innerHTML = D.crafts.filter(c => c.wish).map(c => card({ ...c, image: c.images[0] }, 'a', `href="craft.html?id=${encodeURIComponent(c.id)}"`)).join('');
   /* 關於微雨：{{ }} → 粗體強調色；空行分段 */
   $('#aboutTitle').textContent = D.about.title;
   $('#aboutText').innerHTML = D.about.text.split(/\n\s*\n/).map(p => `<p>${esc(p).replace(/\{\{(.+?)\}\}/g, '<strong class="hl">$1</strong>')}</p>`).join('');

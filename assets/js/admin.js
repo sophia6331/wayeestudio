@@ -288,7 +288,7 @@
   function viewCrafts(box) {
     curKeys = ['crafts']; const a = S.crafts; craftSel = Math.min(craftSel, a.length - 1); const c = a[craftSel];
     const itemTags = (S.tagGroups[0] || { tags: [] }).tags;
-    box.append(h('p', { class: 'hint', style: 'margin-bottom:12px' }, '首頁「許願課程」會依順序顯示勾選「顯示在首頁」的前 6 個；每一項也有自己的內頁（craft 頁）。左邊可以調順序。'));
+    box.append(h('p', { class: 'hint', style: 'margin-bottom:12px' }, '首頁「許願課程」會依順序顯示所有勾選「顯示在首頁」的項目；每一項也有自己的內頁（craft 頁）。左邊可以調順序。'));
     box.append(h('div', { class: 'split' },
       h('div', {}, h('div', { class: 'list' }, a.map((x, i) => h('div', { class: 'row', style: 'gap:4px;flex-wrap:nowrap' }, h('button', { class: 'item', style: 'flex:1', 'aria-current': i === craftSel, onclick: () => { craftSel = i; render(); } }, h('span', { class: 'n' }, x.name || '（未命名）'), x.wish ? h('span', { class: 'badge' }, '首頁') : null),
         h('span', { class: 'mv', style: 'flex:0' }, h('button', { disabled: i === 0, onclick: () => { [a[i - 1], a[i]] = [a[i], a[i - 1]]; craftSel = i - 1; mark('crafts'); render(); } }, '↑'), h('button', { disabled: i === a.length - 1, onclick: () => { [a[i + 1], a[i]] = [a[i], a[i + 1]]; craftSel = i + 1; mark('crafts'); render(); } }, '↓'))))),

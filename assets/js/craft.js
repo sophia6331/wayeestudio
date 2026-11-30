@@ -25,7 +25,7 @@
           <div><dt>技法</dt><dd>${esc(c.technique)}</dd></div>
           <div><dt>對象</dt><dd>${esc(c.audience)}</dd></div>
           <div><dt>名額</dt><dd>${esc(c.seats)}</dd></div>
-          <div class="full"><dt>費用</dt><dd>${esc(c.fee)}<small>（示範）</small></dd></div>
+          <div class="full"><dt>費用</dt><dd>${esc(c.fee)}</dd></div>
         </dl>
         <button class="btn line-btn" data-link="line">${window.WAYEE.icon('line', '')}LINE 帳號預約</button>
         <p class="note">揪滿成團人數就開課，LINE 告訴我們想上的日期和人數。</p>
