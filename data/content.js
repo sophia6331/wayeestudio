@@ -31,9 +31,9 @@ window.WAYEE_DATA = {
   /* 核心手作課程：image 放在 public/images/首頁_核心手作課程/（檔名＝項目名稱）；pos 可調整照片裁切的位置 */
   core: [
     { name: '鉤針編織', image: 'public/images/首頁_核心手作課程/鉤針編織.jpg' }, { name: '肌理畫', image: 'public/images/首頁_核心手作課程/肌理畫.jpg' },
-    { name: '黏土手作', image: 'public/images/首頁_核心手作課程/黏土手作.png', pos: '50% 60%' }, { name: '羊毛氈', image: 'public/images/首頁_核心手作課程/羊毛氈.jpg' },
-    { name: '曼陀羅點點畫', image: 'public/images/首頁_核心手作課程/曼陀羅點點畫.jpg' }, { name: '石膏彩繪', image: 'public/images/首頁_核心手作課程/石膏彩繪.png' },
-    { name: '扭扭棒', image: 'public/images/首頁_核心手作課程/扭扭棒.png', pos: '50% 40%' }
+    { name: '黏土手作', image: 'public/images/首頁_核心手作課程/黏土手作.webp', pos: '50% 60%' }, { name: '羊毛氈', image: 'public/images/首頁_核心手作課程/羊毛氈.jpg' },
+    { name: '曼陀羅點點畫', image: 'public/images/首頁_核心手作課程/曼陀羅點點畫.jpg' }, { name: '石膏彩繪', image: 'public/images/首頁_核心手作課程/石膏彩繪.webp' },
+    { name: '扭扭棒', image: 'public/images/首頁_核心手作課程/扭扭棒.webp', pos: '50% 40%' }
   ],
 
   /* 課程（月曆用）。費用皆為示範。有 page 欄位 = 有「主題課程介紹內頁」 */
@@ -79,7 +79,7 @@ window.WAYEE_DATA = {
     ['2026-12-13','14:00','texture'],['2026-12-17','10:00','wreath'],['2026-12-19','13:30','texture'],['2026-12-26','10:30','bag']
   ],
 
-  /* 其他手作課程（首頁「許願課程」顯示 wish:true 的前 6 個）。內容皆為示範 */
+  /* 其他手作課程（首頁「許願課程」顯示所有 wish:true 的項目）。內容皆為示範 */
   crafts: [
     { id: 'xmas-pipe-bell', wish: true, name: '聖誕樹鈴鐺掛飾', note: '幼兒園新手也能扭得很棒', tags: ['扭扭棒'], pending: true,
       images: [U(P.pipeFlowers, 900, 1200)],
@@ -88,10 +88,10 @@ window.WAYEE_DATA = {
       images: [U(P.dotStone, 900, 1200)],
       description: '用點點筆在燈罩上畫出曼陀羅圖案，點亮後是一盞溫暖的聖誕小夜燈。（示範文案）', duration: '約 2 小時', technique: '點點畫、配色', audience: '8 歲以上', seats: '2～8 人成團', fee: 'NT$ 780／人' },
     { id: 'tangyuan-ball', wish: true, name: '動物湯圓吊飾球', note: '冬至搓黏土湯圓 再做成Q版吊飾', tags: ['黏土'], pos: '40% 50%',
-      images: ['public/images/首頁_許願課程/動物湯圓吊飾球.png'],
+      images: ['public/images/首頁_許願課程/動物湯圓吊飾球.webp'],
       description: '冬至來搓黏土湯圓，把小動物藏進圓滾滾的球裡，做成可愛的Q版吊飾。（示範文案）', duration: '約 2 小時', technique: '黏土搓揉、捏塑', audience: '6 歲以上', seats: '2～8 人成團', fee: 'NT$ 650／人' },
     { id: 'xmas-stocking', wish: true, name: '聖誕襪掛飾', note: '可當筆筒又能掛在聖誕樹上唷!', tags: ['黏土'], pos: '50% 55%',
-      images: ['public/images/首頁_許願課程/聖誕襪掛飾.png'],
+      images: ['public/images/首頁_許願課程/聖誕襪掛飾.webp'],
       description: '用黏土捏一隻聖誕襪，放得進筆也掛得上聖誕樹，裡面還坐著一位小聖誕老公公。（示範文案）', duration: '約 2.5 小時', technique: '黏土塑形、上色', audience: '8 歲以上', seats: '2～8 人成團', fee: 'NT$ 750／人' },
     { id: 'crochet-bag', wish: true, name: '編織包包', note: '把愛也包進去 成了最溫暖的禮物', tags: ['鉤針編織'], pending: true,
       images: [U(P.crochet, 900, 1200)],
@@ -119,7 +119,7 @@ window.WAYEE_DATA = {
   ].map(([id, craft, mood]) => ({ image: U(id, 700, 875), tags: [craft, mood] })),
 
   /* 關於微雨：{{ }} 包起來的字會變成粗體＋強調色；空一行＝新段落 */
-  about: { title: '微雨漫作 Wayee Studio', image: 'public/images/首頁_關於微雨/about.png', text: '讓手作成為生活裡的白噪音。\n\n{{「微雨」}} 如同大自然的白噪音，細細的雨聲，讓日常的喧囂漸漸沉靜。\n\n{{「漫作」}} 代表自在而緩慢的創作，不急著完成，也不必追求完美，享受每一個創作的當下。\n\n微雨漫作是一個結合多元手作與自我藝術探索的空間，透過黏土、石膏、編織、羊毛氈、奶油肌理畫、曼陀羅點點畫等不同的創作媒材，感受指尖的溫度與藝術帶來的美好。\n\n我們相信，手作不只是完成一件作品，更是一種與自己相處的方式。在創作的過程中放慢腳步、感受內在情緒，也慢慢探索與認識自己。\n\n希望微雨漫作能成為生活中的一處小小角落，讓每個來到這裡的人，都能暫時放下忙碌，自在創作，找回屬於自己的生活節奏。\n\n讓創作安放日常，讓心情自在呼吸。' },
+  about: { title: '微雨漫作 Wayee Studio', image: 'public/images/首頁_關於微雨/about.webp', text: '讓手作成為生活裡的白噪音。\n\n{{「微雨」}} 如同大自然的白噪音，細細的雨聲，讓日常的喧囂漸漸沉靜。\n\n{{「漫作」}} 代表自在而緩慢的創作，不急著完成，也不必追求完美，享受每一個創作的當下。\n\n微雨漫作是一個結合多元手作與自我藝術探索的空間，透過黏土、石膏、編織、羊毛氈、奶油肌理畫、曼陀羅點點畫等不同的創作媒材，感受指尖的溫度與藝術帶來的美好。\n\n我們相信，手作不只是完成一件作品，更是一種與自己相處的方式。在創作的過程中放慢腳步、感受內在情緒，也慢慢探索與認識自己。\n\n希望微雨漫作能成為生活中的一處小小角落，讓每個來到這裡的人，都能暫時放下忙碌，自在創作，找回屬於自己的生活節奏。\n\n讓創作安放日常，讓心情自在呼吸。' },
   contact: { image: U(P.family, 1400), items: ['員工療育手作課程', '派對手作活動', '樂齡手作活動', '節慶主題工作坊', '小班課程規劃', '一對一私教', '場地租用'] }
 };
 })();
