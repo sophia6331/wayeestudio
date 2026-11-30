@@ -1,0 +1,135 @@
+/* 各頁共用：Header、Footer、預約表單 pop out、提示訊息 */
+(() => {
+  const D = window.WAYEE_DATA, page = document.body.dataset.page;
+  const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)];
+  const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const pad = n => String(n).padStart(2, '0'), WEEK = '日一二三四五六';
+  const W = window.WAYEE = { D, $, $$, esc, pad, WEEK };
+
+  /* 主題（聖誕／粉嫩）：theme/theme.js 決定 logo，theme/theme.css 決定顏色與裝飾 */
+  const themeName = document.documentElement.dataset.theme || 'original';
+  W.home = themeName === 'original' ? 'index_original.html' : 'index.html';
+  const T = W.theme = window.WAYEE_THEME || { logoHeader: 'public/images/logos/white.png', logoHeaderSolid: 'public/images/logos/black.png', logoFooter: 'public/images/logos/black.png' };
+
+  /* 場次 */
+  const now = new Date();
+  W.todayKey = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+  W.sessions = D.schedule.map((o, n) => {
+    const t = o.course && D.courses[o.course], shown = t && t.published !== false;
+    const course = o.market ? null : t ? { name: t.name, fee: o.fee ?? t.fee, page: shown ? t.page : undefined } : { name: o.title || '手作課', fee: o.fee || 0 };
+    return { n, id: o.course || '', date: o.date, time: o.time || '', hot: o.hot, course, past: o.date < W.todayKey };
+  });
+  W.bookable = W.sessions.filter(s => s.course && !s.past).sort((a, b) => (a.date + a.time).localeCompare(b.date + b.time));
+  W.whenText = s => `${s.date.replace(/-/g, '/')}（${WEEK[new Date(s.date + 'T00:00').getDay()]}）${s.time || '時間另行通知'}`;
+  W.shortWhen = s => `${+s.date.slice(5, 7)}/${+s.date.slice(8)}（${WEEK[new Date(s.date + 'T00:00').getDay()]}）${s.time}`;
+  W.money = n => `NT$ ${n.toLocaleString()}`;
+
+  /* 社群圖示：放官方 logo 到 public/images/icons/（facebook / instagram / line，.svg 或 .png），沒有檔案時顯示文字 */
+  const icon = (file, text) => `<img src="public/images/icons/${file}.svg" alt="" onerror="if(!this.dataset.p){this.dataset.p=1;this.src=this.src.replace('.svg','.png')}else{this.remove()}"><span>${text}</span>`;
+  W.icon = icon;
+
+  /* Header / Footer / 預約視窗 */
+  const home = page === 'home' ? '' : W.home;
+  $('#header').innerHTML = `
+    <a class="brand" href="${home}#news">${T.logoHeader === T.logoHeaderSolid ? `<img class="logo" src="${T.logoHeader}" alt="">` : `<img class="logo logo-hero" src="${T.logoHeader}" alt=""><img class="logo logo-solid" src="${T.logoHeaderSolid}" alt="">`}<span><b>微雨漫作</b><small>Wayee Studio</small></span></a>
+    <button class="menu-btn" aria-expanded="false" aria-controls="nav"><i></i><span class="sr">選單</span></button>
+    <nav id="nav" aria-label="主選單">
+      <a href="${home}#news">最新活動</a><a href="${home}#calendar">本月課程</a><a href="${home}#about">關於微雨</a><a href="${home}#contact">聊聊合作</a>
+      <a class="shop" data-link="shop" target="_blank" rel="noopener">線上商城<span class="sr">（另開視窗）</span></a>
+    </nav>`;
+  $('#footer').innerHTML = `
+    <img src="${T.logoFooter}" alt="微雨漫作標誌" width="85" height="100">
+    <p class="studio">微雨漫作工作室</p>
+    <p><a data-link="map" target="_blank" rel="noopener">${esc(D.studio.address)}</a></p>
+    <ul class="social">
+      <li><button data-link="fb" aria-label="Facebook">${icon('facebook', 'FB')}</button></li>
+      <li><button data-link="ig" aria-label="Instagram">${icon('instagram', 'IG')}</button></li>
+      <li><button data-link="line" aria-label="LINE">${icon('line', 'LINE')}</button></li>
+    </ul>`;
+  W.formHTML = (id, title) => `
+    <form class="book-form" id="${id}">
+      ${title ? `<h2>${title}</h2>` : ''}
+      <label>課程名稱<select name="session" required></select></label>
+      <label>日期與時間<input name="when" readonly tabindex="-1"></label>
+      <label>費用（每人）<input name="fee" readonly tabindex="-1"></label>
+      <label>人數<span class="stepper"><button type="button" data-step="-1" aria-label="減少人數">−</button><input name="people" type="number" min="1" max="20" value="1" required inputmode="numeric"><button type="button" data-step="1" aria-label="增加人數">＋</button></span></label>
+      <label>LINE 暱稱<input name="nick" required maxlength="40" autocomplete="nickname" placeholder="讓我們認得你"></label>
+      <button class="btn wide">送出預約</button>
+    </form>`;
+  document.body.insertAdjacentHTML('beforeend', `
+    <dialog id="booking" aria-label="預約課程">
+      <button class="close" data-close aria-label="關閉">×</button>
+      ${W.formHTML('dlgForm', '預約課程')}
+      <div id="done" hidden>
+        <img src="${T.logoFooter}" alt="" width="94" height="110">
+        <h2 tabindex="-1">預約成功！</h2>
+        <p>加入 LINE 官方帳號告訴我你是誰，我們會在前一天傳訊息提醒妳唷！如欲取消也請 LINE 私訊我們 😉</p>
+        <button class="btn wide" data-link="line">加入 LINE 官方帳號</button>
+        <small>${D.api ? '' : '這是設計預覽版，資料尚未送出。'}</small>
+      </div>
+    </dialog>
+    <p id="toast" role="status"></p>`);
+
+  let toastTimer;
+  W.toast = msg => { const t = $('#toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove('show'), 2600); };
+  $$('a[data-link]').forEach(a => { if (D.links[a.dataset.link]) a.href = D.links[a.dataset.link]; });
+
+  /* Header 捲動、手機選單 */
+  const header = $('#header'), menu = $('.menu-btn'), nav = $('#nav');
+  const onScroll = () => header.classList.toggle('solid', page !== 'home' || scrollY > 30 || nav.classList.contains('open'));
+  const setMenu = open => { nav.classList.toggle('open', open); menu.setAttribute('aria-expanded', open); onScroll(); };
+  addEventListener('scroll', onScroll, { passive: true });
+  menu.onclick = () => setMenu(!nav.classList.contains('open'));
+  nav.onclick = e => { if (e.target.closest('a')) setMenu(false); };
+  onScroll();
+
+  /* 預約表單：課程名稱帶入日期與費用 */
+  const dlg = $('#booking'), dlgForm = $('#dlgForm'), done = $('#done');
+  W.mountForm = (form, list, selected) => {
+    const f = form.elements;
+    f.session.innerHTML = list.map(s => `<option value="${s.n}">${esc(s.course.name)}｜${W.shortWhen(s)}</option>`).join('');
+    if (selected != null && list.some(s => s.n == selected)) f.session.value = selected;
+    const fill = () => { const s = W.sessions[f.session.value]; if (!s) return; f.when.value = W.whenText(s); f.fee.value = `${W.money(s.course.fee)}（示範）`; };
+    f.session.onchange = fill; fill();
+    form.onsubmit = e => {
+      e.preventDefault();
+      if (!f.nick.value.trim()) { f.nick.value = ''; return form.reportValidity(); }
+      const s = W.sessions[f.session.value], keep = f.session.value;
+      const finish = () => { form.reset(); f.session.value = keep; fill(); W.showDone(); };
+      if (!D.api) return finish();
+      const btn = form.querySelector('button.btn'); btn.disabled = true;
+      fetch(D.api, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ action: 'createBooking', date: s.date, time: s.time, course: s.course.name, courseId: s.id, people: +f.people.value, nick: f.nick.value.trim() }) })
+        .then(r => r.json()).then(j => { if (!j.ok) throw 0; finish(); })
+        .catch(() => W.toast('送出失敗，請再試一次，或直接用 LINE 告訴我們'))
+        .finally(() => { btn.disabled = false; });
+    };
+  };
+  W.openBooking = n => { W.mountForm(dlgForm, W.bookable, n); dlgForm.hidden = false; done.hidden = true; dlg.showModal(); };
+  W.showDone = () => { dlgForm.hidden = true; done.hidden = false; if (!dlg.open) dlg.showModal(); $('h2', done).focus(); };
+
+  /* 點選處理 */
+  document.addEventListener('click', e => {
+    const ev = e.target.closest('[data-session]');
+    if (ev) {
+      const s = W.sessions[ev.dataset.session];
+      if (s.past) return W.toast('這堂課已經結束了');
+      if (s.course.page) { location.href = `course.html?id=${s.id}&s=${s.n}`; return; }
+      return W.openBooking(s.n);
+    }
+    const link = e.target.closest('button[data-link]');
+    if (link) {
+      const url = D.links[link.dataset.link];
+      if (url) open(url, '_blank', 'noopener');
+      else if (dlg.open) $('small', done).textContent = 'LINE 官方帳號連結待提供。';
+      else W.toast('連結待提供');
+      return;
+    }
+    const st = e.target.closest('[data-step]');
+    if (st) { const p = st.closest('form').elements.people; p.value = Math.min(20, Math.max(1, (+p.value || 1) + +st.dataset.step)); return; }
+    if (e.target.closest('[data-close]')) return e.target.closest('dialog').close();
+    if (e.target.tagName === 'DIALOG') { const r = e.target.getBoundingClientRect(); if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) e.target.close(); }
+  });
+
+  /* 直接開啟 #段落 網址時，內容畫完後再定位一次 */
+  if (location.hash) addEventListener('load', () => document.getElementById(location.hash.slice(1))?.scrollIntoView({ behavior: 'instant' }));
+})();

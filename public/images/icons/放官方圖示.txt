@@ -1,0 +1,4 @@
+把 Facebook、Instagram、LINE 的官方 logo 放在這個資料夾，檔名如下（.svg 或 .png 都可以）：
+facebook.svg   instagram.svg   line.svg
+放好後網站頁尾和照片牆的 LINE 按鈕會自動換成圖示；沒有檔案時顯示文字。
+官方下載處：Meta 品牌資源中心（Facebook、Instagram）、LINE 官方品牌指南。
