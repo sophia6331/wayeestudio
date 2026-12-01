@@ -21,7 +21,7 @@
           <h1>${esc(c.name)}</h1>
           <ul class="tags">${p.tags.map(t => `<li>${esc(t)}</li>`).join('')}</ul>
           <dl class="facts">
-            <div><dt>費用</dt><dd>${esc(W.money(c.fee))}${W.isPrice(c.fee) ? '／人<small>（示範）</small>' : ''}</dd></div>
+            <div><dt>費用</dt><dd>${esc(W.money(c.fee))}${W.isPrice(c.fee) ? '／人' : ''}</dd></div>
             <div><dt>日期與時間</dt><dd>${list.length ? `<ul class="dates">${list.map(s => `<li>${W.whenText(s)}</li>`).join('')}</ul>` : '目前沒有開放的場次'}</dd></div>
             <div><dt>地點</dt><dd>${esc(p.place.name)}<br><a data-link="map" target="_blank" rel="noopener">${esc(p.place.address)}</a></dd></div>
           </dl>

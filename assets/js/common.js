@@ -100,7 +100,7 @@
     const f = form.elements;
     f.session.innerHTML = list.map(s => `<option value="${s.n}">${esc(s.course.name)}｜${W.shortWhen(s)}</option>`).join('');
     if (selected != null && list.some(s => s.n == selected)) f.session.value = selected;
-    const price = v => `${W.money(v)}${W.isPrice(v) ? '（示範）' : ''}`;
+    const price = v => W.money(v);
     const catBox = form.querySelector('[data-cats]'), workBox = form.querySelector('[data-works]');
     const radios = (name, list) => list.map((x, i) => `<label><input type="radio" name="${name}" value="${i}" required><span>${esc(x.name)}</span></label>`).join('');
     const picked = () => {   // 目前點選的手作項目與作品
