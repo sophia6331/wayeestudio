@@ -27,6 +27,12 @@ label.f>*:not(span.t){margin-top:4px;color:var(--ink)}
 .login .btn{width:100%;margin-top:8px}
 .err{color:var(--bad);margin-top:10px;font-size:.9rem}
 
+/* 帳號管理 */
+.btns2{display:flex;gap:8px;flex-wrap:wrap}
+.share{margin-top:14px;padding:12px;border-radius:10px;background:var(--soft)}
+.share textarea{margin:8px 0;min-height:150px}
+.side .who{padding:0 8px 6px}
+
 /* 版面 */
 .shell{display:grid;grid-template-columns:200px 1fr;min-height:100vh}
 .side{background:var(--paper);border-right:1px solid var(--line);padding:18px 12px;position:sticky;top:0;height:100vh;display:flex;flex-direction:column;gap:4px}
@@ -108,3 +114,13 @@ dialog h2{margin-bottom:12px}
 .tl span button{border:0;background:none;color:var(--muted);padding:0 .4em}
 #toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#3F3238;color:#fff;border-radius:99px;padding:.5em 1.3em;opacity:0;pointer-events:none;transition:opacity .25s;z-index:50}
 #toast.show{opacity:1}
+
+/* 尚未儲存：換底色＋浮起 */
+.card.unsaved,.list button.item.unsaved{background:#FFF4D6;border-color:#E3BC62;box-shadow:0 8px 20px rgb(90 55 20/.2);transform:translateY(-2px)}
+.list button.item.unsaved[aria-current=true]{border-color:var(--primary)}
+.card,.list button.item,table.t tr{transition:background-color .2s,box-shadow .2s,transform .2s}
+.tw.float{padding:4px 10px 14px;margin:-4px -10px -14px}
+.tw.float table.t{overflow:visible}
+.tw.float th:first-child{border-top-left-radius:12px}.tw.float th:last-child{border-top-right-radius:12px}
+table.t tr.unsaved{position:relative;z-index:1;transform:translateY(-2px);box-shadow:0 6px 16px rgb(90 55 20/.25)}
+table.t tr.unsaved td{background:#FFF4D6}
