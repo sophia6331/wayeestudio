@@ -37,7 +37,7 @@
   let month = startMonth(now);
   const eventHTML = s => {
     if (!s.course) return `<div class="event market${s.past ? ' past' : ''}">市集擺攤</div>`;
-    const time = s.time ? `<time>${s.time}</time>` : '';
+    const time = s.time ? `<time>${W.timeText(s)}</time>` : '';
     return `<button type="button" class="event${s.hot ? ' hot' : ''}${s.past ? ' past' : ''}" data-session="${s.n}"${s.past ? ' aria-disabled="true"' : ''}>${time}<span>${esc(s.course.name)}</span></button>`;
   };
   function draw() {

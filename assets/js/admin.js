@@ -34,6 +34,7 @@
     if (DEMO) {
       const db = demoDB();
       if (action === 'login') return { ok: true, token: 'demo' };
+      if (action === 'listBookings') return { ok: true, bookings: db.bookings || demoBookings() };
       if (action === 'getAll') return { ok: true, data: db.data, bookings: db.bookings || demoBookings() };
       if (action === 'save') { db.data[payload.key] = payload.value; demoSave(db); return { ok: true }; }
       if (action === 'saveBooking') { db.bookings = db.bookings || demoBookings(); const b = payload.booking; if (!b.id) { b.id = M.uid('b'); b.source = 'manual'; b.createdAt = new Date().toISOString(); db.bookings.push(b); } else { const i = db.bookings.findIndex(x => x.id === b.id); if (i >= 0) db.bookings[i] = { ...db.bookings[i], ...b }; } demoSave(db); return { ok: true, id: b.id }; }
@@ -105,6 +106,7 @@
       if (JSON.stringify(COLLECTIONS[k]()) === JSON.stringify(value)) dirty.delete(k);   // 儲存途中又改過的，保留為未儲存
       S.seeded.push(k);
     }
+    try { await applyPending(); } catch (e) { dirty.add('schedule'); render(); throw new Error(`課表已儲存，但有預約沒更新成功，請再按一次儲存（${e.message}）`); }
     render();
     toast(DEMO ? '已儲存（示範模式：只存在這個瀏覽器）' : '已儲存到 Google Sheet');
   }
@@ -177,21 +179,23 @@
   let calMonth = new Date(new Date().getFullYear(), new Date().getMonth(), 1), calSel = ymd(new Date()), calTeacher = '';
   const me = () => localStorage.getItem('wayee-me') || '';
   const cap = () => +S.settings.capacity || 10;
+  const timesOf = s => s.open ? M.slots(s) : [s.time || ''];
   /* 一天內的時段：開課行程＋預約，依「開始時間」分組 */
   function slotsOf(date) {
     const g = {};
     const at = t => g[t || ''] = g[t || ''] || { time: t || '', classes: [], books: [] };
-    S.schedule.filter(s => s.date === date).forEach(s => at(s.time).classes.push(s));
+    S.schedule.filter(s => s.date === date).forEach(s => timesOf(s).forEach(t => at(t).classes.push(s)));
     bookings.filter(b => b.date === date).forEach(b => at(b.time).books.push(b));
     return Object.values(g).sort((a, b) => a.time.localeCompare(b.time));
   }
-  const className = s => s.market ? '市集擺攤' : s.course ? ((S.courses.find(c => c.id === s.course) || {}).name || s.course) : (s.title || '手作課');
+  const className = s => s.market ? '市集擺攤' : s.open ? (s.title || '手作自由選') : s.course ? ((S.courses.find(c => c.id === s.course) || {}).name || s.course) : (s.title || '手作課');
   const used = sl => sl.books.reduce((n, b) => n + (+b.people || 0), 0);
   const level = n => n > cap() ? 'full' : n >= cap() * .8 ? 'warn' : '';
 
+  const itemsOf = s => M.items(s, Object.fromEntries(S.courses.map(c => [c.id, c])), S.crafts);
   function bookingDialog(b) {
     const isNew = !b.id, dl = h('dialog'), d = { ...b };
-    const names = [...new Set([...S.schedule.map(className), ...S.courses.map(c => c.name), ...S.crafts.map(c => c.name)])];
+    const names = [...new Set([...S.schedule.flatMap(s => s.open ? itemsOf(s).map(i => i.name) : [className(s)]), ...S.courses.map(c => c.name), ...S.crafts.map(c => c.name)])];
     const teacher = h('select', { onchange: e => d.teacher = e.target.value }, h('option', { value: '' }, '未指定'), S.settings.teachers.map(t => h('option', { value: t, selected: t === d.teacher }, t)));
     const mk = (l, k, type = 'text', extra = {}) => { const i = h('input', { type, value: d[k] ?? '', ...extra }); i.oninput = () => d[k] = type === 'number' ? +i.value : i.value; return h('label', { class: 'f' }, h('span', { class: 't' }, l), i); };
     dl.append(h('h2', {}, isNew ? '新增預約' : '編輯預約'),
@@ -232,6 +236,7 @@
       });
       grid.append(cell);
     }
+    for (let i = (lead + days) % 7; i && i < 7; i++) grid.append(h('div', { class: 'day out' }));
     box.append(grid);
 
     /* 當日明細 */
@@ -287,7 +292,7 @@
         h('button', { class: 'btn', style: 'margin-top:10px;width:100%', onclick: () => { a.push({ id: slug(), name: '新主題課程', fee: 800, published: false, images: [''], tags: [], place: clone(window.WAYEE_DATA.studio || { name: '', address: '' }), description: '', gallery: [] }); courseSel = a.length - 1; mark('courses'); render(); } }, '＋ 新增主題課程')),
       c ? watch(h('div', { class: 'card' },
         h('div', { class: 'row', style: 'align-items:center' }, h('h2', { style: 'margin:0;flex:2' }, c.name || '（未命名）'), CHK('上架（前台顯示這個頁面）', c, 'published'),
-          h('button', { class: 'btn small danger', style: 'flex:0', onclick: () => { if (!confirmDel(`刪除「${c.name}」？\n每月課表裡連到這堂課的場次，會改成不連結（直接開預約表單）。`)) return; S.schedule.forEach(s => { if (s.course === c.id) { s.title = c.name; s.fee = c.fee; delete s.course; } }); a.splice(courseSel, 1); courseSel = 0; mark('courses', 'schedule'); render(); } }, '刪除')),
+          h('button', { class: 'btn small danger', style: 'flex:0', onclick: () => { if (!confirmDel(`刪除「${c.name}」？\n每月課表裡連到這堂課的場次，會改成不連結（直接開預約表單）。`)) return; S.schedule.forEach(s => { if (s.items) s.items = s.items.map(it => it.type === 'course' && it.id === c.id ? { name: c.name, fee: c.fee } : it); if (s.course === c.id) { s.title = c.name; s.fee = c.fee; delete s.course; } }); a.splice(courseSel, 1); courseSel = 0; mark('courses', 'schedule'); render(); } }, '刪除')),
         h('div', { class: 'row' }, F('課程名稱', c, 'name'), F('費用（每人，數字或文字）', c, 'fee', { ph: '980 或 依現場選的作品而定', hint: '只填數字會顯示成「NT$ 980／人」；填文字就照原文顯示（建議 18 字內）。' })),
         h('h3', {}, '照片（前 5 張會當成縮圖切換）'), imgList(c.images, 'courses', '照片'),
         F('標籤（用頓號或逗號分開）', c, 'tags', { ph: '肌理畫、新手友善' }),
@@ -298,32 +303,172 @@
 
   /* ═════════ 每月課表 ═════════ */
   let schedMonth = '';
+  const pending = new Map();                         // 儲存時要一起處理的預約：id → { date, time } 或 { remove: true }
+  const effective = () => bookings.map(b => ({ ...b, ...pending.get(b.id) })).filter(b => !b.remove);
+  const kindOf = s => s.market ? 'market' : s.open ? 'open' : s.course ? 'link' : 'free';
+  const timeText = s => s.open ? `${s.time}–${s.end}` : (s.time || '時間未定');
+  /* 這個場次時段上的預約；match = 看起來就是報名這個場次（預設勾選用） */
+  function bookingsOf(s) {
+    if (s.market) return [];
+    const names = s.open ? itemsOf(s).map(i => i.name) : [className(s)], times = timesOf(s);
+    return effective().filter(b => b.date === s.date && times.includes(b.time || '')).map(b => ({ b,
+      match: names.includes(b.course) || (b.source === 'web' && S.schedule.filter(x => x.date === b.date && timesOf(x).includes(b.time || '')).length === 1) }));
+  }
+  async function freshBookings() { try { const r = await call('listBookings'); if (r.bookings) bookings = r.bookings; } catch { toast('讀不到最新預約，先用目前畫面上的資料'); } }
+  function queue(id, change) {
+    const orig = bookings.find(b => b.id === id), next = { ...pending.get(id), ...change };
+    if (!next.remove && orig && next.date === orig.date && next.time === (orig.time || '')) pending.delete(id); else pending.set(id, next);
+  }
+  /* 勾選清單視窗；回傳 { action, ids }，按取消或 Esc 回傳 null */
+  function pickBookings({ title, hint, rows, buttons }) {
+    return new Promise(done => {
+      const dl = h('dialog'), boxes = rows.map(r => h('input', { type: 'checkbox', checked: r.checked, disabled: r.disabled, value: r.id }));
+      const ids = () => boxes.filter(x => x.checked).map(x => x.value);
+      const btns = buttons.map(bt => { const el = h('button', { class: `btn ${bt.cls || ''}`, type: 'button', onclick: () => { result = { action: bt.action, ids: ids() }; dl.close(); } }, ''); el.sync = () => { el.textContent = bt.text(ids().length); el.disabled = bt.needs && !ids().length; }; return el; });
+      let result = null;
+      const sync = () => btns.forEach(b => b.sync());
+      dl.append(h('h2', {}, title), h('p', { class: 'hint', style: 'margin-bottom:10px' }, hint),
+        h('div', { class: 'picks' }, rows.map((r, i) => h('label', {}, boxes[i], h('span', {}, r.main, h('small', {}, r.sub))))),
+        h('div', { class: 'dlgbtn', style: 'flex-wrap:wrap' }, h('button', { class: 'btn ghost', type: 'button', onclick: () => dl.close() }, '取消'), btns));
+      boxes.forEach(x => x.onchange = sync); sync();
+      dl.onclose = () => { dl.remove(); done(result); }; document.body.append(dl); dl.showModal();
+    });
+  }
+  const who_ = b => `${b.nick}　${b.people} 人　${b.course}`;
+  const srcText = b => b.source === 'web' ? '官網預約' : '老師輸入';
+  /* 改場次：回傳 false = 使用者按取消，回到編輯視窗 */
+  async function handleMove(before, after) {
+    const shifted = before.date !== after.date || (before.time || '') !== (after.time || '');
+    if (!shifted && !before.open && !after.open) return true;
+    await freshBookings();
+    const found = bookingsOf(before); if (!found.length) return true;
+    const open = after.market ? [] : timesOf(after);
+    if (!shifted) {
+      const left = found.filter(x => !open.includes(x.b.time || '')).length;
+      return !left || confirm(`有 ${left} 筆預約在這次取消開放的時段。\n場次修改後，這些預約仍留在原時段，請到「預約日曆」調整。要繼續嗎？`);
+    }
+    const delta = M.toMin(after.time) - M.toMin(before.time);
+    const rows = found.map(({ b, match }) => {
+      let time = b.time || '';
+      if (!before.open && !after.open) time = after.time || '';
+      else if (time && before.time && after.time) time = M.toTime(Math.max(0, Math.min(1439, M.toMin(time) + delta)));
+      const ok = open.includes(time);
+      return { id: b.id, date: after.date, time, checked: match && ok, main: who_(b), sub: `${srcText(b)}｜${b.date.slice(5).replace('-', '/')} ${b.time || '時間未定'} → ${after.date.slice(5).replace('-', '/')} ${time || '時間未定'}${ok ? '' : '（不在新的開放時段）'}` };
+    });
+    const r = await pickBookings({ title: `有 ${rows.length} 筆預約，要一起移到新時間嗎？`, hint: '勾選要移動的預約，按「儲存變更」後生效。官網預約的學員記得用 LINE 通知。', rows,
+      buttons: [{ action: 'keep', cls: 'ghost', text: () => '預約留在原時段' }, { action: 'move', needs: true, text: n => `移動 ${n} 筆預約` }] });
+    if (!r) return false;
+    if (r.action === 'move') rows.filter(x => r.ids.includes(x.id)).forEach(x => queue(x.id, { date: x.date, time: x.time }));
+    return true;
+  }
+  /* 刪場次：回傳 true = 已刪除 */
+  async function removeSession(s) {
+    await freshBookings();
+    const found = bookingsOf(s);
+    if (found.length) {
+      const r = await pickBookings({ title: `這個場次有 ${found.length} 筆預約`, hint: '勾選的預約會在按「儲存變更」後一起刪除，刪除後無法復原。沒勾的會留在預約日曆。官網預約的學員記得用 LINE 通知。',
+        rows: found.map(({ b }) => ({ id: b.id, main: who_(b), sub: `${srcText(b)}｜${b.time || '時間未定'}` })),
+        buttons: [{ action: 'del', cls: 'danger', text: n => n ? `刪除場次和 ${n} 筆預約` : '刪除場次，保留預約' }] });
+      if (!r) return false;
+      r.ids.forEach(id => queue(id, { remove: true }));
+    } else if (!confirm('刪除這個場次？')) return false;
+    S.schedule.splice(S.schedule.indexOf(s), 1); mark('schedule'); return true;
+  }
+  async function applyPending() {
+    for (const [id, change] of [...pending]) {
+      const b = bookings.find(x => x.id === id);
+      if (b && change.remove) { await call('deleteBooking', { id }); bookings = bookings.filter(x => x.id !== id); }
+      else if (b) { await call('saveBooking', { booking: { ...b, ...change } }); Object.assign(b, change); }
+      pending.delete(id);
+    }
+  }
+
+  /* 場次編輯視窗 */
+  function sessionDialog(s, date) {
+    const isNew = !s, before = s ? clone(s) : null;
+    const d = s ? clone(s) : { id: M.uid('s'), date, time: '10:00', course: S.courses[0] ? S.courses[0].id : '', hot: false };
+    let kind = kindOf(d);
+    d.off = d.off || []; d.items = d.items || [];
+    const dl = h('dialog', { class: 'wide' }), body = h('div');
+    const input = (label, key, type, after) => h('label', { class: 'f' }, h('span', { class: 't' }, label), h('input', { type, value: d[key] ?? '', onchange: e => { d[key] = e.target.value; after && after(); } }));
+    const has = (type, id) => d.items.some(i => i.type === type && i.id === id);
+    const tick = (type, c) => h('label', {}, h('input', { type: 'checkbox', checked: has(type, c.id), onchange: e => { d.items = e.target.checked ? [...d.items, { type, id: c.id }] : d.items.filter(i => !(i.type === type && i.id === c.id)); } }), c.name);
+    function draw() {
+      const parts = [
+        h('div', { class: 'row' }, input('日期', 'date', 'date'),
+          h('label', { class: 'f' }, h('span', { class: 't' }, '類型'), h('select', { onchange: e => { kind = e.target.value; if (kind === 'open') { d.end = d.end || '17:30'; if (!d.openTitle) d.title = '手作自由選'; d.openTitle = true; } draw(); } },
+            [['link', '連到主題課程'], ['free', '自訂課名（開預約表單）'], ['open', '整天開放（多項目自選）'], ['market', '市集擺攤']].map(([v, t]) => h('option', { value: v, selected: v === kind }, t))))),
+        h('div', { class: 'row' }, input(kind === 'open' ? '開放開始' : '開始時間', 'time', 'time', draw), kind === 'open' ? input('開放結束', 'end', 'time', draw) : null)];
+      if (kind === 'link') parts.push(h('label', { class: 'f' }, h('span', { class: 't' }, '主題課程'), h('select', { onchange: e => d.course = e.target.value }, S.courses.map(c => h('option', { value: c.id, selected: c.id === d.course }, c.name + (c.published ? '' : '（下架）'))))));
+      if (kind === 'free') parts.push(h('div', { class: 'row' }, input('課程名稱', 'title', 'text'), input('費用（數字或文字）', 'fee', 'text')));
+      if (kind === 'open') {
+        const all = M.allSlots(d), custom = d.items.filter(i => !i.type);
+        const name = h('input', { placeholder: '其他項目名稱' }), fee = h('input', { placeholder: '費用（數字或文字）' });
+        parts.push(input('官網顯示的名稱', 'title', 'text'),
+          h('span', { class: 'hint' }, '可預約時段（每段 1.5 小時，取消勾選＝不開放，例如午休）'),
+          h('div', { class: 'tagbox' }, all.length ? all.map(t => h('label', {}, h('input', { type: 'checkbox', checked: !d.off.includes(t), onchange: e => { d.off = e.target.checked ? d.off.filter(x => x !== t) : [...d.off, t]; } }), `${t}–${M.toTime(M.toMin(t) + M.SLOT)}`)) : h('p', { class: 'hint' }, '結束時間要比開始時間晚至少 1.5 小時。')),
+          h('span', { class: 'hint' }, '可選項目：主題課程'), h('div', { class: 'tagbox' }, S.courses.map(c => tick('course', c))),
+          h('span', { class: 'hint' }, '可選項目：其他手作'), h('div', { class: 'tagbox' }, S.crafts.map(c => tick('craft', c))),
+          h('div', { class: 'tl' }, custom.map(i => h('span', {}, `${i.name}${i.fee !== undefined && i.fee !== '' ? `（${i.fee}）` : ''}`, h('button', { type: 'button', title: '移除', onclick: () => { d.items.splice(d.items.indexOf(i), 1); draw(); } }, '×')))),
+          h('div', { class: 'row', style: 'flex-wrap:nowrap;margin-bottom:12px' }, name, fee, h('button', { class: 'btn small ghost', type: 'button', style: 'flex:0;min-width:auto', onclick: () => { const n = name.value.trim(); if (!n) return toast('請輸入項目名稱'); d.items.push({ name: n, fee: feeVal(fee.value) }); draw(); } }, '＋ 加入')));
+      }
+      if (kind !== 'market') parts.push(h('label', { class: 'f chk' }, h('input', { type: 'checkbox', checked: d.hot, onchange: e => d.hot = e.target.checked }), '熱門（月曆上標色）'));
+      body.replaceChildren(...parts.filter(Boolean));
+    }
+    async function done() {
+      if (!d.date) return toast('請選日期');
+      const o = { id: d.id, date: d.date, time: d.time || '', hot: !!d.hot };
+      if (kind === 'market') Object.assign(o, { market: true, title: '市集擺攤', hot: false });
+      if (kind === 'link') { if (!d.course) return toast('請選主題課程'); o.course = d.course; }
+      if (kind === 'free') { if (!(d.title || '').trim()) return toast('請填課程名稱'); Object.assign(o, { title: d.title.trim(), fee: feeVal(d.fee) }); }
+      if (kind === 'open') {
+        Object.assign(o, { open: true, title: (d.title || '').trim() || '手作自由選', end: d.end, off: d.off.filter(t => M.allSlots(d).includes(t)), items: d.items });
+        if (!M.slots(o).length) return toast('至少要開放一個時段');
+        if (!itemsOf(o).length) return toast('請勾選或加入至少一個可選項目');
+      }
+      if (!isNew) {
+        if (sig(o) === sig(before)) return dl.close();
+        if (!await handleMove(before, o)) return;
+        Object.keys(s).forEach(k => delete s[k]); Object.assign(s, o);
+      } else S.schedule.push(o);
+      schedMonth = o.date.slice(0, 7); mark('schedule'); dl.close(); render();
+    }
+    d.openTitle = kind === 'open';
+    draw();
+    dl.append(h('h2', {}, isNew ? '新增場次' : '編輯場次'), body,
+      h('div', { class: 'dlgbtn' }, !isNew && h('button', { class: 'btn danger', type: 'button', onclick: async () => { if (await removeSession(s)) { dl.close(); render(); } } }, '刪除'), h('span', { style: 'flex:1' }),
+        h('button', { class: 'btn ghost', type: 'button', onclick: () => dl.close() }, '取消'), h('button', { class: 'btn', type: 'button', onclick: done }, '完成')));
+    dl.onclose = () => dl.remove(); document.body.append(dl); dl.showModal();
+  }
+
   function viewSchedule(box) {
-    curKeys = ['schedule']; const all = S.schedule;
-    const months = [...new Set(all.map(s => s.date.slice(0, 7)))].sort();
-    if (!schedMonth) { const t = ymd(new Date()).slice(0, 7); schedMonth = months.includes(t) ? t : (months[0] || t); }
-    const list = all.filter(s => s.date.startsWith(schedMonth)).sort((a, b) => (a.date + a.time).localeCompare(b.date + b.time));
-    const type = s => s.market ? 'market' : s.course ? 'link' : 'free';
-    box.append(h('p', { class: 'hint', style: 'margin-bottom:12px' }, '每一列是月曆上的一個場次。連到主題課程＝點進去看介紹頁；自訂課名＝點了直接開預約表單；市集擺攤＝只顯示不能點。'));
-    box.append(h('div', { class: 'row', style: 'align-items:end;margin-bottom:10px' },
-      h('label', { class: 'f', style: 'flex:0 0 180px;margin:0' }, h('span', { class: 't' }, '月份'), h('select', { onchange: e => { schedMonth = e.target.value; render(); } }, [...new Set([...months, schedMonth])].sort().map(m => h('option', { value: m, selected: m === schedMonth }, m)))),
-      h('label', { class: 'f', style: 'flex:0 0 150px;margin:0' }, h('span', { class: 't' }, '新增月份（如 2027-01）'), h('input', { type: 'month', onchange: e => { if (e.target.value) { schedMonth = e.target.value; render(); } } }))));
-    const row = s => {
-      const t = type(s), courses = S.courses;
-      const sel = h('select', { onchange: e => { const v = e.target.value; delete s.course; delete s.market; if (v === 'market') { s.market = true; s.title = '市集擺攤'; } else if (v === 'free') { s.title = s.title || ''; s.fee = s.fee || 0; } else { delete s.fee; s.course = courses[0] ? courses[0].id : ''; } mark('schedule'); render(); } },
-        h('option', { value: 'link', selected: t === 'link' }, '連到主題課程'), h('option', { value: 'free', selected: t === 'free' }, '自訂課名（開預約表單）'), h('option', { value: 'market', selected: t === 'market' }, '市集擺攤'));
-      const on = (k, v = e => e.target.value) => e => { s[k] = v(e); mark('schedule'); };
-      let detail;
-      if (t === 'link') detail = h('select', { onchange: on('course') }, courses.map(c => h('option', { value: c.id, selected: c.id === s.course }, c.name + (c.published ? '' : '（下架）'))));
-      else if (t === 'free') detail = h('div', { class: 'row', style: 'flex-wrap:nowrap' }, h('input', { value: s.title || '', placeholder: '課程名稱', onchange: on('title') }), h('input', { value: s.fee ?? '', placeholder: '費用（數字或文字）', style: 'max-width:200px', title: '費用', onchange: on('fee', e => feeVal(e.target.value)) }));
-      else detail = h('span', { class: 'hint' }, '（市集不用設定課程）');
-      return watch(h('tr', {}, h('td', {}, h('input', { type: 'date', value: s.date, onchange: e => { s.date = e.target.value; mark('schedule'); schedMonth = s.date.slice(0, 7); render(); } })), h('td', {}, h('input', { type: 'time', value: s.time || '', onchange: on('time') })),
-        h('td', {}, sel), h('td', {}, detail), h('td', {}, h('input', { type: 'checkbox', checked: s.hot, onchange: on('hot', e => e.target.checked), title: '熱門（月曆上標色）' })),
-        h('td', {}, h('button', { class: 'btn small danger', onclick: () => { all.splice(all.indexOf(s), 1); mark('schedule'); render(); } }, '刪除'))), 'schedule', s);
-    };
-    box.append(h('div', { class: 'tw float' }, h('table', { class: 't' }, h('thead', {}, h('tr', {}, ['日期', '開始時間', '類型', '課程／費用', '熱門', ''].map(x => h('th', {}, x)))), h('tbody', {}, list.map(row)))));
-    if (!list.length) box.append(h('p', { class: 'hint', style: 'margin-top:8px' }, '這個月還沒有場次。'));
-    box.append(h('button', { class: 'btn', style: 'margin-top:12px', onclick: () => { all.push({ id: M.uid('s'), date: `${schedMonth}-01`, time: '10:00', course: S.courses[0] ? S.courses[0].id : '', hot: false }); mark('schedule'); render(); } }, '＋ 新增場次'));
+    curKeys = ['schedule']; const all = S.schedule, today = ymd(new Date());
+    if (!schedMonth) schedMonth = today.slice(0, 7);
+    const [y, mm] = schedMonth.split('-').map(Number), m = mm - 1, lead = new Date(y, m, 1).getDay(), days = new Date(y, m + 1, 0).getDate();
+    const go = n => { schedMonth = ymd(new Date(y, m + n, 1)).slice(0, 7); render(); };
+    box.append(h('p', { class: 'hint', style: 'margin-bottom:12px' }, '點日期空白處新增場次，點場次可修改或刪除。改完按右上角「儲存變更」。'));
+    box.append(h('div', { class: 'top', style: 'position:static' },
+      h('button', { class: 'btn ghost small', 'aria-label': '上個月', onclick: () => go(-1) }, '‹'), h('h2', { style: 'margin:0' }, `${y} 年 ${mm} 月`),
+      h('button', { class: 'btn ghost small', 'aria-label': '下個月', onclick: () => go(1) }, '›'), h('button', { class: 'btn ghost small', onclick: () => { schedMonth = today.slice(0, 7); render(); } }, '今天'),
+      h('span', { class: 'grow' }), h('button', { class: 'btn', onclick: () => sessionDialog(null, schedMonth === today.slice(0, 7) ? today : `${schedMonth}-01`) }, '＋ 新增場次')));
+    if (pending.size) {
+      const del = [...pending.values()].filter(p => p.remove).length;
+      box.append(h('p', { class: 'demo' }, `按「儲存變更」後會一併移動 ${pending.size - del} 筆、刪除 ${del} 筆預約。 `, h('button', { class: 'btn small ghost', onclick: () => { pending.clear(); render(); toast('預約維持原狀；場次的修改仍保留'); } }, '預約不要動')));
+    }
+    const grid = h('div', { class: 'cal sched' }, [...WEEK].map(d => h('div', { class: 'dow' }, d)));
+    for (let i = 0; i < lead; i++) grid.append(h('div', { class: 'day out' }));
+    for (let n = 1; n <= days; n++) {
+      const key = `${schedMonth}-${pad(n)}`;
+      const cell = h('div', { class: `day${key === today ? ' today' : ''}`, role: 'button', tabindex: 0, 'aria-label': `${key} 新增場次`, onclick: () => sessionDialog(null, key), onkeydown: e => { if (e.key === 'Enter' && e.target === e.currentTarget) sessionDialog(null, key); } }, h('span', { class: 'num' }, n));
+      all.filter(s => s.date === key).sort((a, b) => (a.time || '').localeCompare(b.time || '')).forEach(s => {
+        const booked = bookingsOf(s).reduce((t, x) => t + (+x.b.people || 0), 0);
+        cell.append(watch(h('button', { type: 'button', class: `ses ${kindOf(s)}${s.hot ? ' hot' : ''}`, onclick: e => { e.stopPropagation(); sessionDialog(s); } },
+          h('time', {}, timeText(s)), h('span', {}, className(s)), booked ? h('small', {}, `已預約 ${booked} 人`) : null), 'schedule', s));
+      });
+      grid.append(cell);
+    }
+    for (let i = (lead + days) % 7; i && i < 7; i++) grid.append(h('div', { class: 'day out' }));
+    box.append(grid);
   }
 
   /* ═════════ 其他手作課程 ═════════ */

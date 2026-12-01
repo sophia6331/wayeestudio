@@ -14,14 +14,20 @@
   /* 場次 */
   const now = new Date();
   W.todayKey = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+  const MD = window.WAYEE_MODEL;
   W.sessions = D.schedule.map((o, n) => {
+    if (o.open) {   // 整天開放：預約時自選時段與項目
+      const course = { name: o.title || '手作自由選', fee: '依項目而定', open: true, items: MD.items(o, D.courses, D.crafts), slots: MD.slots(o), end: o.end };
+      return { n, id: '', date: o.date, time: o.time || '', hot: o.hot, course, past: o.date < W.todayKey };
+    }
     const t = o.course && D.courses[o.course], shown = t && t.published !== false;
     const course = o.market ? null : t ? { name: t.name, fee: t.fee, page: shown ? t.page : undefined } : { name: o.title || '手作課', fee: o.fee || 0 };
     return { n, id: o.course || '', date: o.date, time: o.time || '', hot: o.hot, course, past: o.date < W.todayKey };
   });
-  W.bookable = W.sessions.filter(s => s.course && !s.past).sort((a, b) => (a.date + a.time).localeCompare(b.date + b.time));
-  W.whenText = s => `${s.date.replace(/-/g, '/')}（${WEEK[new Date(s.date + 'T00:00').getDay()]}）${s.time || '時間另行通知'}`;
-  W.shortWhen = s => `${+s.date.slice(5, 7)}/${+s.date.slice(8)}（${WEEK[new Date(s.date + 'T00:00').getDay()]}）${s.time}`;
+  W.bookable = W.sessions.filter(s => s.course && !s.past && (!s.course.open || (s.course.slots.length && s.course.items.length))).sort((a, b) => (a.date + a.time).localeCompare(b.date + b.time));
+  W.timeText = s => s.course && s.course.open ? `${s.time}–${s.course.end}` : s.time;
+  W.whenText = s => `${s.date.replace(/-/g, '/')}（${WEEK[new Date(s.date + 'T00:00').getDay()]}）${W.timeText(s) || '時間另行通知'}`;
+  W.shortWhen = s => `${+s.date.slice(5, 7)}/${+s.date.slice(8)}（${WEEK[new Date(s.date + 'T00:00').getDay()]}）${W.timeText(s)}`;
   /* 費用：純數字顯示成 NT$；文字（如「依現場作品而定」）照原文顯示 */
   W.isPrice = v => /^[\d,]+$/.test(String(v ?? '').trim());
   W.money = v => W.isPrice(v) ? `NT$ ${Number(String(v).replace(/,/g, '')).toLocaleString()}` : String(v ?? '').trim() || '請 LINE 詢問';
@@ -53,6 +59,8 @@
       ${title ? `<h2>${title}</h2>` : ''}
       <label>課程名稱<select name="session" required></select></label>
       <label>日期與時間<input name="when" readonly tabindex="-1"></label>
+      <label data-open hidden>時段（每段 1.5 小時）<select name="slot" required disabled></select></label>
+      <label data-open hidden>手作項目<select name="craft" required disabled></select></label>
       <label>費用（每人）<input name="fee" readonly tabindex="-1"></label>
       <label>人數<span class="stepper"><button type="button" data-step="-1" aria-label="減少人數">−</button><input name="people" type="number" min="1" max="20" value="1" required inputmode="numeric"><button type="button" data-step="1" aria-label="增加人數">＋</button></span></label>
       <label>LINE 暱稱<input name="nick" required maxlength="40" autocomplete="nickname" placeholder="讓我們認得你"></label>
@@ -91,16 +99,31 @@
     const f = form.elements;
     f.session.innerHTML = list.map(s => `<option value="${s.n}">${esc(s.course.name)}｜${W.shortWhen(s)}</option>`).join('');
     if (selected != null && list.some(s => s.n == selected)) f.session.value = selected;
-    const fill = () => { const s = W.sessions[f.session.value]; if (!s) return; f.when.value = W.whenText(s); f.fee.value = `${W.money(s.course.fee)}${W.isPrice(s.course.fee) ? '（示範）' : ''}`; };
-    f.session.onchange = fill; fill();
+    const price = v => `${W.money(v)}${W.isPrice(v) ? '（示範）' : ''}`;
+    const update = () => {
+      const s = W.sessions[f.session.value]; if (!s) return;
+      const c = s.course, slot = c.open && f.slot.value, item = c.open && c.items[f.craft.value];
+      f.when.value = slot ? W.whenText({ ...s, course: null, time: `${slot}–${MD.toTime(MD.toMin(slot) + MD.SLOT)}` }) : W.whenText(s);
+      f.fee.value = c.open ? (f.craft.value !== '' && item ? price(item.fee) : '依項目而定') : price(c.fee);
+    };
+    const fill = () => {
+      const s = W.sessions[f.session.value]; if (!s) return;
+      const open = !!s.course.open;
+      form.querySelectorAll('[data-open]').forEach(l => { l.hidden = !open; l.querySelector('select').disabled = !open; });
+      f.slot.innerHTML = open ? `<option value="">請選擇時段</option>${s.course.slots.map(t => `<option value="${t}">${t}–${MD.toTime(MD.toMin(t) + MD.SLOT)}</option>`).join('')}` : '';
+      f.craft.innerHTML = open ? `<option value="">請選擇項目</option>${s.course.items.map((x, i) => `<option value="${i}">${esc(x.name)}</option>`).join('')}` : '';
+      update();
+    };
+    f.session.onchange = fill; f.slot.onchange = f.craft.onchange = update; fill();
     form.onsubmit = e => {
       e.preventDefault();
       if (!f.nick.value.trim()) { f.nick.value = ''; return form.reportValidity(); }
       const s = W.sessions[f.session.value], keep = f.session.value;
+      const item = s.course.open ? s.course.items[f.craft.value] : { name: s.course.name, id: s.id }, time = s.course.open ? f.slot.value : s.time;
       const finish = () => { form.reset(); f.session.value = keep; fill(); W.showDone(); };
       if (!D.api) return finish();
       const btn = form.querySelector('button.btn'); btn.disabled = true;
-      fetch(D.api, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ action: 'createBooking', date: s.date, time: s.time, course: s.course.name, courseId: s.id, people: +f.people.value, nick: f.nick.value.trim() }) })
+      fetch(D.api, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ action: 'createBooking', date: s.date, time, course: item.name, courseId: item.id, people: +f.people.value, nick: f.nick.value.trim() }) })
         .then(r => r.json()).then(j => { if (!j.ok) throw 0; finish(); })
         .catch(() => W.toast('送出失敗，請再試一次，或直接用 LINE 告訴我們'))
         .finally(() => { btn.disabled = false; });

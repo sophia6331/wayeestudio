@@ -7,8 +7,20 @@
     const v = o[k];
     if (typeof v === 'string') o[k] = v.replace(OLD_PNG, '$1.webp'); else if (v && typeof v === 'object') toWebp(v);
   });
+  /* 整天開放：從開始時間起每 1.5 小時一個時段 */
+  const SLOT = 90;
+  const toMin = t => { const [h, m] = String(t || '0:0').split(':'); return +h * 60 + +m; };
+  const toTime = n => `${String(Math.floor(n / 60)).padStart(2, '0')}:${String(n % 60).padStart(2, '0')}`;
+  const allSlots = o => { const a = []; if (o.time && o.end) for (let t = toMin(o.time); t + SLOT <= Math.min(toMin(o.end), 1440 - 1); t += SLOT) a.push(toTime(t)); return a; };
+  const slots = o => allSlots(o).filter(t => !(o.off || []).includes(t));
+  /* 開放日的可選項目 → { name, fee, id }；courses 是 { 代號: 課程 } */
+  const items = (o, courses, crafts) => (o.items || []).map(it => {
+    if (it.type === 'course') { const c = courses[it.id]; return c && { name: c.name, fee: c.fee, id: it.id }; }
+    if (it.type === 'craft') { const c = crafts.find(x => x.id === it.id); return c && { name: c.name, fee: c.fee, id: it.id }; }
+    return { name: it.name, fee: it.fee, id: '' };
+  }).filter(Boolean);
   const M = window.WAYEE_MODEL = {
-    KEYS, uid,
+    KEYS, uid, SLOT, toMin, toTime, allSlots, slots, items,
     /* 後台儲存過的集合，會蓋掉 content.js 裡的範例；沒存過的集合沿用範例 */
     merge(D, remote) {
       if (remote) KEYS.forEach(k => { if (remote[k] !== undefined && remote[k] !== null) D[k] = remote[k]; });
