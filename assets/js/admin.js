@@ -296,12 +296,31 @@
   let heroSel = 0;
   const LINKS = [['#calendar', '本月課程'], ['#core', '核心手作課程'], ['#wish', '許願課程'], ['#about', '關於微雨'], ['#contact', '聊聊合作']];
   const ICONS = [['arrow', '箭頭 ↗'], ['calendar', '日曆'], ['heart', '愛心'], ['star', '星星'], ['sparkle', '閃光']];
+  const pageLink = (page, id) => `${page}.html?id=${encodeURIComponent(id)}`;
+  /* 刪除內頁時，連到它的主視覺改回首頁段落 */
+  function unlinkHero(link, to) { S.hero.filter(s => s.link === link).forEach(s => { s.link = to; mark('hero'); }); }
+  /* 建議尺寸與裁切示意：數字依官網版型（高度為螢幕 3/4，手機裁切中心偏右 62%）換算 */
+  function heroGuide() {
+    const key = (cls, title, text) => h('li', {}, h('i', { class: cls }), h('span', {}, h('b', {}, title), text));
+    return h('section', { class: 'card guide' },
+      h('div', { class: 'crop', role: 'img', 'aria-label': '2000 乘 1200 的照片中，手機大約顯示寬度 36% 到 78% 的直條，電腦大約顯示高度 17% 到 83% 的橫帶' },
+        h('div', { class: 'pc' }, h('span', {}, '電腦')), h('div', { class: 'phone' }, h('span', {}, '手機')), h('div', { class: 'safe' }, '主體放這裡')),
+      h('div', {}, h('h3', { style: 'margin-top:0' }, '建議上傳：寬 2000 × 高 1200 px（橫式）'),
+        h('ul', {},
+          key('k-phone', '手機：', '約中間偏右 830 × 1200 px（左起 725～1555）'),
+          key('k-pc', '電腦：', '約中間 2000 × 800 px（上起 200～1000）'),
+          key('k-safe', '兩邊都看得到：', '約 830 × 800 px')),
+        h('p', { class: 'hint' }, '實際範圍會隨螢幕大小略有不同。官網會在照片上疊文字（電腦在左下、手機在下方），重要的主體盡量放在中間偏上。')));
+  }
   function viewHero(box) {
     curKeys = ['hero']; const a = S.hero;
-    box.append(h('p', { class: 'hint', style: 'margin-bottom:12px' }, '首頁最上方的大圖輪播，每 2.5 秒自動切換。順序＝輪播順序。建議照片橫式、寬度 1800 以上。'));
+    box.append(h('p', { class: 'hint', style: 'margin-bottom:12px' }, '首頁最上方的大圖輪播，每 2.5 秒自動切換。順序＝輪播順序。'));
+    box.append(heroGuide());
+    const pages = [['主題課程內頁', S.courses.map(c => [pageLink('course', c.id), (c.name || '（未命名）') + (c.published ? '' : '（下架中，點了會顯示找不到）')])], ['其他手作內頁', S.crafts.map(c => [pageLink('craft', c.id), c.name || '（未命名）'])]];
     a.forEach((s, i) => {
-      const preset = LINKS.some(l => l[0] === s.link);
-      const link = h('select', { onchange: e => { if (e.target.value === '_') { s.link = 'https://'; } else s.link = e.target.value; mark('hero'); render(); } }, LINKS.map(l => h('option', { value: l[0], selected: s.link === l[0] }, `頁內：${l[1]}`)), h('option', { value: '_', selected: !preset }, '自訂網址'));
+      const preset = LINKS.some(l => l[0] === s.link) || pages.some(g => g[1].some(l => l[0] === s.link));
+      const link = h('select', { onchange: e => { if (e.target.value === '_') { s.link = 'https://'; } else s.link = e.target.value; mark('hero'); render(); } }, h('optgroup', { label: '首頁段落' }, LINKS.map(l => h('option', { value: l[0], selected: s.link === l[0] }, `頁內：${l[1]}`))),
+        pages.map(([label, list]) => h('optgroup', { label }, list.map(l => h('option', { value: l[0], selected: s.link === l[0] }, l[1])))), h('option', { value: '_', selected: !preset }, '自訂網址'));
       box.append(watch(h('section', { class: 'card' },
         h('div', { class: 'row', style: 'align-items:center;margin-bottom:8px' }, h('b', {}, `第 ${i + 1} 張　${s.tab || ''}`), h('span', { class: 'mv', style: 'flex:0' },
           h('button', { disabled: i === 0, onclick: () => { [a[i - 1], a[i]] = [a[i], a[i - 1]]; mark('hero'); render(); } }, '↑'), h('button', { disabled: i === a.length - 1, onclick: () => { [a[i + 1], a[i]] = [a[i], a[i + 1]]; mark('hero'); render(); } }, '↓'),
@@ -326,7 +345,7 @@
         h('button', { class: 'btn', style: 'margin-top:10px;width:100%', onclick: () => { a.push({ id: slug(), name: '新主題課程', fee: 800, published: false, images: [''], tags: [], place: clone(window.WAYEE_DATA.studio || { name: '', address: '' }), description: '', gallery: [] }); courseSel = a.length - 1; mark('courses'); render(); } }, '＋ 新增主題課程')),
       c ? watch(h('div', { class: 'card' },
         h('div', { class: 'row', style: 'align-items:center' }, h('h2', { style: 'margin:0;flex:2' }, c.name || '（未命名）'), CHK('上架（前台顯示這個頁面）', c, 'published'),
-          h('button', { class: 'btn small danger', style: 'flex:0', onclick: () => { if (!confirmDel(`刪除「${c.name}」？\n每月課表裡連到這堂課的場次，會改成不連結（直接開預約表單）。`)) return; S.schedule.forEach(s => { if (s.items) s.items = s.items.map(it => it.type === 'course' && it.id === c.id ? { name: c.name, fee: c.fee, cat: it.cat } : it); if (s.course === c.id) { s.title = c.name; s.fee = c.fee; delete s.course; } }); a.splice(courseSel, 1); courseSel = 0; mark('courses', 'schedule'); render(); } }, '刪除')),
+          h('button', { class: 'btn small danger', style: 'flex:0', onclick: () => { if (!confirmDel(`刪除「${c.name}」？\n每月課表裡連到這堂課的場次，會改成不連結（直接開預約表單）。`)) return; unlinkHero(pageLink('course', c.id), '#calendar'); S.schedule.forEach(s => { if (s.items) s.items = s.items.map(it => it.type === 'course' && it.id === c.id ? { name: c.name, fee: c.fee, cat: it.cat } : it); if (s.course === c.id) { s.title = c.name; s.fee = c.fee; delete s.course; } }); a.splice(courseSel, 1); courseSel = 0; mark('courses', 'schedule'); render(); } }, '刪除')),
         h('div', { class: 'row' }, F('課程名稱', c, 'name'), F('費用（每人，數字或文字）', c, 'fee', { ph: '980 或 依現場選的作品而定', hint: '只填數字會顯示成「NT$ 980／人」；填文字就照原文顯示（建議 18 字內）。' })),
         h('h3', {}, '照片（前 5 張會當成縮圖切換）'), imgList(c.images, 'courses', '照片'),
         F('標籤（用頓號或逗號分開）', c, 'tags', { ph: '肌理畫、新手友善' }),
@@ -521,7 +540,7 @@
         h('span', { class: 'mv', style: 'flex:0' }, h('button', { disabled: i === 0, onclick: () => { [a[i - 1], a[i]] = [a[i], a[i - 1]]; craftSel = i - 1; mark('crafts'); render(); } }, '↑'), h('button', { disabled: i === a.length - 1, onclick: () => { [a[i + 1], a[i]] = [a[i], a[i + 1]]; craftSel = i + 1; mark('crafts'); render(); } }, '↓'))))),
         h('button', { class: 'btn', style: 'margin-top:10px;width:100%', onclick: () => { a.push({ id: slug(), name: '新手作課程', note: '', tags: [], wish: false, pending: true, images: [''], description: '', duration: '', technique: '', audience: '', seats: '', fee: '' }); craftSel = a.length - 1; mark('crafts'); render(); } }, '＋ 新增手作課程')),
       c ? watch(h('div', { class: 'card' },
-        h('div', { class: 'row', style: 'align-items:center' }, h('h2', { style: 'margin:0;flex:2' }, c.name || '（未命名）'), h('button', { class: 'btn small danger', style: 'flex:0', onclick: () => { if (confirmDel(`刪除「${c.name}」？`)) { a.splice(craftSel, 1); craftSel = 0; mark('crafts'); render(); } } }, '刪除')),
+        h('div', { class: 'row', style: 'align-items:center' }, h('h2', { style: 'margin:0;flex:2' }, c.name || '（未命名）'), h('button', { class: 'btn small danger', style: 'flex:0', onclick: () => { if (confirmDel(`刪除「${c.name}」？`)) { unlinkHero(pageLink('craft', c.id), '#wish'); a.splice(craftSel, 1); craftSel = 0; mark('crafts'); render(); } } }, '刪除')),
         h('div', { class: 'row' }, F('課程名稱', c, 'name'), F('副標題（首頁卡片上的小字）', c, 'note')),
         h('datalist', { id: 'itemTags' }, itemTags.map(t => h('option', { value: t }))),
         F('Tag（首頁圖片左下角的小色塊，可多個，用頓號分開）', c, 'tags', { list: 'itemTags', ph: '黏土、鉤針編織', hint: `可用的手作項目：${itemTags.join('、')}（也可以自己打新的）` }),
