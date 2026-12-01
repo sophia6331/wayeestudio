@@ -57,12 +57,33 @@
 
   /* ───── 狀態 ───── */
   let S = null, bookings = [], dirty = new Set(), tab = localStorage.getItem('wayee-tab') || 'calendar';
+  let who = null, accounts = [], created = null;     // 目前登入者、帳號清單（管理員才有）、剛建立的帳號
+  const ROLE = { admin: '管理員', teacher: '老師' };
   const PREV = {};                                   // 剛上傳、還沒部署的照片預覽
   const src = p => PREV[p] || p || '';
-  const mark = (...k) => { k.forEach(x => dirty.add(x)); const b = $('#saveBtn'); if (b) { b.disabled = false; b.textContent = `儲存變更（${dirty.size}）`; } };
+  const mark = (...k) => { k.forEach(x => dirty.add(x)); const b = $('#saveBtn'); if (b) { b.disabled = false; b.textContent = `儲存變更（${dirty.size}）`; } paint(); };
 
+  /* ───── 未儲存標示：和「資料庫裡的版本」比對，有新增、修改、換順序的項目就浮起來 ───── */
+  const TRACKED = ['hero', 'courses', 'schedule', 'crafts'];
+  let saved = new WeakMap(), marks = [];
+  /* 欄位順序、空值、數字或文字的差異不算修改 */
+  const sig = v => Array.isArray(v) ? `[${v.map(sig)}]` : v && typeof v === 'object'
+    ? `{${Object.keys(v).sort().filter(k => v[k] !== undefined && v[k] !== null && v[k] !== false && v[k] !== '').map(k => `${k}:${sig(v[k])}`)}}` : JSON.stringify(String(v));
+  const snapshot = k => S[k].map(o => [o, sig(o)]);
+  const keep = snap => snap.forEach(([o, s], i) => saved.set(o, { s, i }));
+  function unsaved(key, o) {
+    const was = saved.get(o); if (!was) return true;
+    if (was.s !== sig(o)) return true;
+    if (key === 'schedule') return false;          // 課表依日期排序，沒有手動順序
+    const old = S[key].filter(x => saved.has(x));  // 只比原有項目的相對順序，新增、刪除不會牽連別人
+    return old.indexOf(o) !== [...old].sort((a, b) => saved.get(a).i - saved.get(b).i).indexOf(o);
+  }
+  const watch = (el, key, o) => { marks.push([el, key, o]); return el; };
+  function paint() { marks.forEach(([el, key, o]) => { const u = unsaved(key, o); el.classList.toggle('unsaved', u); if (u) el.title = '尚未儲存'; else el.removeAttribute('title'); }); }
+
+  const feeVal = v => { const t = String(v ?? '').trim(); return /^\d+$/.test(t) ? +t : t; };   // 純數字存數字，其他存文字
   const toCourseArr = o => Object.entries(o).map(([id, c]) => ({ id, name: c.name, fee: c.fee, published: c.published !== false, ...clone(c.page || {}) }));
-  const fromCourseArr = a => Object.fromEntries(a.map(c => [c.id, { name: c.name, fee: +c.fee || 0, published: c.published !== false, page: { images: c.images || [], tags: c.tags || [], place: c.place || { name: '', address: '' }, description: c.description || '', gallery: c.gallery || [] } }]));
+  const fromCourseArr = a => Object.fromEntries(a.map(c => [c.id, { name: c.name, fee: feeVal(c.fee), published: c.published !== false, page: { images: c.images || [], tags: c.tags || [], place: c.place || { name: '', address: '' }, description: c.description || '', gallery: c.gallery || [] } }]));
   const COLLECTIONS = { hero: () => S.hero, courses: () => fromCourseArr(S.courses), schedule: () => S.schedule, crafts: () => S.crafts, photos: () => S.photos, tagGroups: () => S.tagGroups, settings: () => S.settings };
 
   async function load() {
@@ -71,12 +92,20 @@
     M.merge(D, res.data);
     S = { hero: D.hero, courses: toCourseArr(D.courses), schedule: D.schedule, crafts: D.crafts, photos: D.photos, tagGroups: D.tagGroups, settings: D.settings, links: D.links, seeded };
     S.settings.teachers = S.settings.teachers || [];
+    saved = new WeakMap(); TRACKED.forEach(k => keep(snapshot(k)));
     bookings = res.bookings || [];
+    who = res.me || null; accounts = res.accounts || [];
   }
   async function saveAll() {
     const keys = [...dirty];
-    for (const k of keys) { await call('save', { key: k, value: clone(COLLECTIONS[k]()) }); dirty.delete(k); S.seeded.push(k); }
-    mark(); $('#saveBtn').disabled = true; $('#saveBtn').textContent = '已儲存';
+    for (const k of keys) {
+      const value = clone(COLLECTIONS[k]()), snap = TRACKED.includes(k) && snapshot(k);
+      await call('save', { key: k, value });
+      if (snap) keep(snap);
+      if (JSON.stringify(COLLECTIONS[k]()) === JSON.stringify(value)) dirty.delete(k);   // 儲存途中又改過的，保留為未儲存
+      S.seeded.push(k);
+    }
+    render();
     toast(DEMO ? '已儲存（示範模式：只存在這個瀏覽器）' : '已儲存到 Google Sheet');
   }
   addEventListener('beforeunload', e => { if (dirty.size) { e.preventDefault(); e.returnValue = ''; } });
@@ -110,10 +139,11 @@
   }
   /* 單張圖片欄位 */
   function imgField(o, key, folder, label = '照片') {
+    const keys = curKeys;
     const th = h('img', { class: 'thumb', alt: '', src: src(o[key]) }), tx = h('input', { value: o[key] || '', placeholder: '照片路徑或網址' });
     const file = h('input', { type: 'file', accept: 'image/*', hidden: true });
     tx.onchange = () => { o[key] = tx.value.trim(); th.src = src(o[key]); mark(...curKeys); };
-    file.onchange = async () => { if (!file.files[0]) return; try { toast('上傳中…'); o[key] = await upload(file.files[0], folder); tx.value = o[key].startsWith('data:') ? '（已上傳）' : o[key]; th.src = src(o[key]); mark(...curKeys); toast('上傳完成'); } catch (e) { toast(e.message); } };
+    file.onchange = async () => { if (!file.files[0]) return; try { toast('上傳中…'); o[key] = await upload(file.files[0], folder); tx.value = o[key].startsWith('data:') ? '（已上傳）' : o[key]; th.src = src(o[key]); mark(...keys); toast('上傳完成'); } catch (e) { toast(e.message); } };
     return h('div', { class: 'img' }, th, h('div', { class: 'ctl' }, h('span', { class: 'hint' }, label), tx, h('div', { class: 'btns' }, h('button', { class: 'btn small ghost', type: 'button', onclick: () => file.click() }, '上傳照片'), file)));
   }
   /* 多張圖片 */
@@ -233,7 +263,7 @@
     a.forEach((s, i) => {
       const preset = LINKS.some(l => l[0] === s.link);
       const link = h('select', { onchange: e => { if (e.target.value === '_') { s.link = 'https://'; } else s.link = e.target.value; mark('hero'); render(); } }, LINKS.map(l => h('option', { value: l[0], selected: s.link === l[0] }, `頁內：${l[1]}`)), h('option', { value: '_', selected: !preset }, '自訂網址'));
-      box.append(h('section', { class: 'card' },
+      box.append(watch(h('section', { class: 'card' },
         h('div', { class: 'row', style: 'align-items:center;margin-bottom:8px' }, h('b', {}, `第 ${i + 1} 張　${s.tab || ''}`), h('span', { class: 'mv', style: 'flex:0' },
           h('button', { disabled: i === 0, onclick: () => { [a[i - 1], a[i]] = [a[i], a[i - 1]]; mark('hero'); render(); } }, '↑'), h('button', { disabled: i === a.length - 1, onclick: () => { [a[i + 1], a[i]] = [a[i], a[i + 1]]; mark('hero'); render(); } }, '↓'),
           h('button', { class: 'btn small danger', onclick: () => { if (confirmDel('刪除這張主視覺？')) { a.splice(i, 1); mark('hero'); render(); } } }, '刪除'))),
@@ -241,7 +271,7 @@
         h('div', { class: 'row' }, F('右下角分頁名稱', s, 'tab'), F('大標題（換行 = 換行）', s, 'title', { area: true, rows: 2 })),
         F('副標題', s, 'subtitle'),
         h('div', { class: 'row' }, F('CTA 按鈕文字', s, 'cta'), h('label', { class: 'f' }, h('span', { class: 't' }, 'CTA 連到哪裡'), link), preset ? null : F('自訂網址', s, 'link'),
-          h('label', { class: 'f' }, h('span', { class: 't' }, 'CTA 圖示'), h('select', { onchange: e => { s.icon = e.target.value; mark('hero'); } }, ICONS.map(([v, t]) => h('option', { value: v, selected: (s.icon || 'arrow') === v }, t)))))));
+          h('label', { class: 'f' }, h('span', { class: 't' }, 'CTA 圖示'), h('select', { onchange: e => { s.icon = e.target.value; mark('hero'); } }, ICONS.map(([v, t]) => h('option', { value: v, selected: (s.icon || 'arrow') === v }, t)))))), 'hero', s));
     });
     box.append(h('button', { class: 'btn', onclick: () => { a.push({ image: '', tab: '新主視覺', title: '大標題', subtitle: '副標題', cta: '了解更多', link: '#calendar', icon: 'arrow' }); mark('hero'); render(); } }, '＋ 新增主視覺'));
   }
@@ -253,17 +283,17 @@
     const c = a[courseSel];
     box.append(h('p', { class: 'hint', style: 'margin-bottom:12px' }, '「主題課程介紹內頁」：本月課程月曆點進去看到的頁面。下架＝前台隱藏這個頁面，但每月課表裡的場次還在（點了會直接開預約表單）。'));
     box.append(h('div', { class: 'split' },
-      h('div', {}, h('div', { class: 'list' }, a.map((x, i) => h('button', { class: 'item', 'aria-current': i === courseSel, onclick: () => { courseSel = i; render(); } }, h('span', { class: 'n' }, x.name || '（未命名）'), x.published ? null : h('span', { class: 'badge off' }, '下架')))),
+      h('div', {}, h('div', { class: 'list' }, a.map((x, i) => watch(h('button', { class: 'item', 'aria-current': i === courseSel, onclick: () => { courseSel = i; render(); } }, h('span', { class: 'n' }, x.name || '（未命名）'), x.published ? null : h('span', { class: 'badge off' }, '下架')), 'courses', x))),
         h('button', { class: 'btn', style: 'margin-top:10px;width:100%', onclick: () => { a.push({ id: slug(), name: '新主題課程', fee: 800, published: false, images: [''], tags: [], place: clone(window.WAYEE_DATA.studio || { name: '', address: '' }), description: '', gallery: [] }); courseSel = a.length - 1; mark('courses'); render(); } }, '＋ 新增主題課程')),
-      c ? h('div', { class: 'card' },
+      c ? watch(h('div', { class: 'card' },
         h('div', { class: 'row', style: 'align-items:center' }, h('h2', { style: 'margin:0;flex:2' }, c.name || '（未命名）'), CHK('上架（前台顯示這個頁面）', c, 'published'),
           h('button', { class: 'btn small danger', style: 'flex:0', onclick: () => { if (!confirmDel(`刪除「${c.name}」？\n每月課表裡連到這堂課的場次，會改成不連結（直接開預約表單）。`)) return; S.schedule.forEach(s => { if (s.course === c.id) { s.title = c.name; s.fee = c.fee; delete s.course; } }); a.splice(courseSel, 1); courseSel = 0; mark('courses', 'schedule'); render(); } }, '刪除')),
-        h('div', { class: 'row' }, F('課程名稱', c, 'name'), F('費用（每人，數字）', c, 'fee', { type: 'number' })),
+        h('div', { class: 'row' }, F('課程名稱', c, 'name'), F('費用（每人，數字或文字）', c, 'fee', { ph: '980 或 依現場選的作品而定', hint: '只填數字會顯示成「NT$ 980／人」；填文字就照原文顯示（建議 18 字內）。' })),
         h('h3', {}, '照片（前 5 張會當成縮圖切換）'), imgList(c.images, 'courses', '照片'),
         F('標籤（用頓號或逗號分開）', c, 'tags', { ph: '肌理畫、新手友善' }),
         h('div', { class: 'row' }, F('地點名稱', c.place, 'name'), F('地址', c.place, 'address')),
         F('課程說明（空一行 = 新段落）', c, 'description', { area: true, rows: 8 }),
-        h('h3', {}, '下方更多照片'), imgList(c.gallery, 'courses', '照片')) : h('p', { class: 'hint' }, '還沒有主題課程，按左邊「新增」。')));
+        h('h3', {}, '下方更多照片'), imgList(c.gallery, 'courses', '照片')), 'courses', c) : h('p', { class: 'hint' }, '還沒有主題課程，按左邊「新增」。')));
   }
 
   /* ═════════ 每月課表 ═════════ */
@@ -280,18 +310,18 @@
       h('label', { class: 'f', style: 'flex:0 0 150px;margin:0' }, h('span', { class: 't' }, '新增月份（如 2027-01）'), h('input', { type: 'month', onchange: e => { if (e.target.value) { schedMonth = e.target.value; render(); } } }))));
     const row = s => {
       const t = type(s), courses = S.courses;
-      const sel = h('select', { onchange: e => { const v = e.target.value; delete s.course; delete s.market; if (v === 'market') { s.market = true; s.title = '市集擺攤'; } else if (v === 'free') { s.title = s.title || ''; s.fee = s.fee || 0; } else { s.course = courses[0] ? courses[0].id : ''; } mark('schedule'); render(); } },
+      const sel = h('select', { onchange: e => { const v = e.target.value; delete s.course; delete s.market; if (v === 'market') { s.market = true; s.title = '市集擺攤'; } else if (v === 'free') { s.title = s.title || ''; s.fee = s.fee || 0; } else { delete s.fee; s.course = courses[0] ? courses[0].id : ''; } mark('schedule'); render(); } },
         h('option', { value: 'link', selected: t === 'link' }, '連到主題課程'), h('option', { value: 'free', selected: t === 'free' }, '自訂課名（開預約表單）'), h('option', { value: 'market', selected: t === 'market' }, '市集擺攤'));
       const on = (k, v = e => e.target.value) => e => { s[k] = v(e); mark('schedule'); };
       let detail;
       if (t === 'link') detail = h('select', { onchange: on('course') }, courses.map(c => h('option', { value: c.id, selected: c.id === s.course }, c.name + (c.published ? '' : '（下架）'))));
-      else if (t === 'free') detail = h('div', { class: 'row', style: 'flex-wrap:nowrap' }, h('input', { value: s.title || '', placeholder: '課程名稱', onchange: on('title') }), h('input', { type: 'number', value: s.fee ?? 0, style: 'max-width:90px', title: '費用', onchange: on('fee', e => +e.target.value) }));
+      else if (t === 'free') detail = h('div', { class: 'row', style: 'flex-wrap:nowrap' }, h('input', { value: s.title || '', placeholder: '課程名稱', onchange: on('title') }), h('input', { value: s.fee ?? '', placeholder: '費用（數字或文字）', style: 'max-width:200px', title: '費用', onchange: on('fee', e => feeVal(e.target.value)) }));
       else detail = h('span', { class: 'hint' }, '（市集不用設定課程）');
-      return h('tr', {}, h('td', {}, h('input', { type: 'date', value: s.date, onchange: e => { s.date = e.target.value; mark('schedule'); schedMonth = s.date.slice(0, 7); render(); } })), h('td', {}, h('input', { type: 'time', value: s.time || '', onchange: on('time') })),
+      return watch(h('tr', {}, h('td', {}, h('input', { type: 'date', value: s.date, onchange: e => { s.date = e.target.value; mark('schedule'); schedMonth = s.date.slice(0, 7); render(); } })), h('td', {}, h('input', { type: 'time', value: s.time || '', onchange: on('time') })),
         h('td', {}, sel), h('td', {}, detail), h('td', {}, h('input', { type: 'checkbox', checked: s.hot, onchange: on('hot', e => e.target.checked), title: '熱門（月曆上標色）' })),
-        h('td', {}, h('button', { class: 'btn small danger', onclick: () => { all.splice(all.indexOf(s), 1); mark('schedule'); render(); } }, '刪除')));
+        h('td', {}, h('button', { class: 'btn small danger', onclick: () => { all.splice(all.indexOf(s), 1); mark('schedule'); render(); } }, '刪除'))), 'schedule', s);
     };
-    box.append(h('div', { class: 'tw' }, h('table', { class: 't' }, h('thead', {}, h('tr', {}, ['日期', '開始時間', '類型', '課程／費用', '熱門', ''].map(x => h('th', {}, x)))), h('tbody', {}, list.map(row)))));
+    box.append(h('div', { class: 'tw float' }, h('table', { class: 't' }, h('thead', {}, h('tr', {}, ['日期', '開始時間', '類型', '課程／費用', '熱門', ''].map(x => h('th', {}, x)))), h('tbody', {}, list.map(row)))));
     if (!list.length) box.append(h('p', { class: 'hint', style: 'margin-top:8px' }, '這個月還沒有場次。'));
     box.append(h('button', { class: 'btn', style: 'margin-top:12px', onclick: () => { all.push({ id: M.uid('s'), date: `${schedMonth}-01`, time: '10:00', course: S.courses[0] ? S.courses[0].id : '', hot: false }); mark('schedule'); render(); } }, '＋ 新增場次'));
   }
@@ -303,10 +333,10 @@
     const itemTags = (S.tagGroups[0] || { tags: [] }).tags;
     box.append(h('p', { class: 'hint', style: 'margin-bottom:12px' }, '首頁「許願課程」會依順序顯示所有勾選「顯示在首頁」的項目；每一項也有自己的內頁（craft 頁）。左邊可以調順序。'));
     box.append(h('div', { class: 'split' },
-      h('div', {}, h('div', { class: 'list' }, a.map((x, i) => h('div', { class: 'row', style: 'gap:4px;flex-wrap:nowrap' }, h('button', { class: 'item', style: 'flex:1', 'aria-current': i === craftSel, onclick: () => { craftSel = i; render(); } }, h('span', { class: 'n' }, x.name || '（未命名）'), x.wish ? h('span', { class: 'badge' }, '首頁') : null),
+      h('div', {}, h('div', { class: 'list' }, a.map((x, i) => h('div', { class: 'row', style: 'gap:4px;flex-wrap:nowrap' }, watch(h('button', { class: 'item', style: 'flex:1', 'aria-current': i === craftSel, onclick: () => { craftSel = i; render(); } }, h('span', { class: 'n' }, x.name || '（未命名）'), x.wish ? h('span', { class: 'badge' }, '首頁') : null), 'crafts', x),
         h('span', { class: 'mv', style: 'flex:0' }, h('button', { disabled: i === 0, onclick: () => { [a[i - 1], a[i]] = [a[i], a[i - 1]]; craftSel = i - 1; mark('crafts'); render(); } }, '↑'), h('button', { disabled: i === a.length - 1, onclick: () => { [a[i + 1], a[i]] = [a[i], a[i + 1]]; craftSel = i + 1; mark('crafts'); render(); } }, '↓'))))),
         h('button', { class: 'btn', style: 'margin-top:10px;width:100%', onclick: () => { a.push({ id: slug(), name: '新手作課程', note: '', tags: [], wish: false, pending: true, images: [''], description: '', duration: '', technique: '', audience: '', seats: '', fee: '' }); craftSel = a.length - 1; mark('crafts'); render(); } }, '＋ 新增手作課程')),
-      c ? h('div', { class: 'card' },
+      c ? watch(h('div', { class: 'card' },
         h('div', { class: 'row', style: 'align-items:center' }, h('h2', { style: 'margin:0;flex:2' }, c.name || '（未命名）'), h('button', { class: 'btn small danger', style: 'flex:0', onclick: () => { if (confirmDel(`刪除「${c.name}」？`)) { a.splice(craftSel, 1); craftSel = 0; mark('crafts'); render(); } } }, '刪除')),
         h('div', { class: 'row' }, F('課程名稱', c, 'name'), F('副標題（首頁卡片上的小字）', c, 'note')),
         h('datalist', { id: 'itemTags' }, itemTags.map(t => h('option', { value: t }))),
@@ -314,7 +344,7 @@
         h('div', { class: 'row' }, CHK('顯示在首頁「許願課程」', c, 'wish'), CHK('照片還沒換（蓋「待更換」遮罩）', c, 'pending')),
         h('h3', {}, '照片（第 1 張是首頁卡片的主圖，內頁輪播全部顯示）'), imgList(c.images, 'crafts', '照片'),
         F('課程說明', c, 'description', { area: true, rows: 5 }),
-        h('div', { class: 'row' }, F('耗時', c, 'duration'), F('技法', c, 'technique'), F('對象', c, 'audience')), h('div', { class: 'row' }, F('名額', c, 'seats'), F('費用（文字，如 NT$ 650／人）', c, 'fee'))) : h('p', { class: 'hint' }, '還沒有手作課程。')));
+        h('div', { class: 'row' }, F('耗時', c, 'duration'), F('技法', c, 'technique'), F('對象', c, 'audience')), h('div', { class: 'row' }, F('名額', c, 'seats'), F('費用（文字，如 NT$ 650／人）', c, 'fee'))), 'crafts', c) : h('p', { class: 'hint' }, '還沒有手作課程。')));
   }
 
   /* ═════════ 照片牆 ═════════ */
@@ -323,9 +353,10 @@
     curKeys = ['photos', 'tagGroups']; const a = S.photos;
     const allTags = S.tagGroups.flatMap(g => g.tags);
     const file = h('input', { type: 'file', accept: 'image/*', multiple: true, hidden: true, onchange: async e => { const fs = [...e.target.files]; for (const f of fs) { try { toast(`上傳中…（${fs.indexOf(f) + 1}/${fs.length}）`); a.unshift({ image: await upload(f, 'gallery'), tags: [] }); } catch (er) { toast(er.message); } } mark('photos'); photoSel = 0; render(); toast('上傳完成，記得替照片設定標籤'); } });
-    box.append(h('div', { class: 'row', style: 'align-items:end;margin-bottom:12px' }, h('button', { class: 'btn', style: 'flex:0', onclick: () => file.click() }, '＋ 上傳照片（可多選）'), file,
+    const bar = (h('div', { class: 'row', style: 'align-items:end;margin-bottom:12px' }, h('button', { class: 'btn', style: 'flex:0 0 auto', onclick: () => file.click() }, '＋ 上傳照片（可多選）'), file,
       h('label', { class: 'f', style: 'flex:0 0 200px;margin:0' }, h('span', { class: 't' }, '只看標籤'), h('select', { onchange: e => { photoFilter = e.target.value; photoSel = -1; render(); } }, h('option', { value: '' }, '全部'), allTags.map(t => h('option', { value: t, selected: t === photoFilter }, t)), h('option', { value: '-', selected: photoFilter === '-' }, '還沒設標籤'))),
       h('span', { class: 'hint', style: 'flex:2' }, '照片排列順序＝前台照片牆順序（新上傳的在最前面）。')));
+    if (!allTags.includes(photoFilter) && photoFilter !== '-') photoFilter = '';
     const idx = a.map((p, i) => i).filter(i => !photoFilter || (photoFilter === '-' ? !a[i].tags.length : a[i].tags.includes(photoFilter)));
     const grid = h('div', { class: 'pgrid' }, idx.map(i => h('button', { 'aria-current': i === photoSel, onclick: () => { photoSel = i; render(); } }, h('img', { src: src(a[i].image), alt: '' }), h('span', { class: 'no' }, i + 1), a[i].tags.length ? h('span', { class: 'tc' }, a[i].tags.join('、')) : h('span', { class: 'tc', style: 'background:rgb(190 60 60/.8)' }, '沒有標籤'))));
     const p = a[photoSel];
@@ -337,20 +368,21 @@
         h('button', { class: 'btn small ghost', disabled: photoSel === a.length - 1, onclick: () => { [a[photoSel + 1], a[photoSel]] = [a[photoSel], a[photoSel + 1]]; photoSel++; mark('photos'); render(); } }, '往後 →'),
         h('button', { class: 'btn small ghost', onclick: () => { a.unshift(a.splice(photoSel, 1)[0]); photoSel = 0; mark('photos'); render(); } }, '移到最前'),
         h('button', { class: 'btn small danger', onclick: () => { if (confirmDel('刪除這張照片？（GitHub 上的檔案不會被刪掉，只是不再顯示）')) { a.splice(photoSel, 1); photoSel = -1; mark('photos'); render(); } } }, '刪除'))) : h('p', { class: 'hint' }, '點一張照片來設定標籤、排序或刪除。');
-    box.append(h('div', { class: 'split', style: 'grid-template-columns:1fr 300px' }, h('div', {}, grid, !idx.length && h('p', { class: 'hint' }, '沒有符合的照片。')), panel));
-
     /* 標籤管理 */
-    box.append(h('h2', { style: 'margin-top:28px' }, '標籤管理'), h('p', { class: 'hint', style: 'margin-bottom:10px' }, '前台照片牆有幾排標籤，就有幾個標籤群組。重新命名會一起更新所有照片；刪除標籤會從所有照片拿掉。'));
+    box.append(h('h2', {}, '標籤管理（心情、手作項目）'), h('p', { class: 'hint', style: 'margin-bottom:10px' }, '前台照片牆有幾排標籤，就有幾個標籤群組。重新命名會一起更新所有照片；刪除標籤會從所有照片拿掉。'));
     S.tagGroups.forEach((g, gi) => {
-      const addIn = h('input', { placeholder: '新標籤名稱', style: 'max-width:180px' });
+      const add = () => { const n = addIn.value.trim(); if (!n) return toast('請先輸入名稱'); if (allTags.includes(n)) return toast('已經有這個標籤了'); g.tags.push(n); mark('tagGroups'); render(); };
+      const addIn = h('input', { placeholder: `新增「${g.name}」項目`, style: 'max-width:220px', onkeydown: e => { if (e.key === 'Enter' && !e.isComposing) add(); } });
       box.append(h('section', { class: 'tgrp' },
         h('div', { class: 'row', style: 'align-items:center' }, h('input', { value: g.name, 'aria-label': '群組名稱', onchange: e => { g.name = e.target.value; mark('tagGroups'); } }), h('button', { class: 'btn small danger', style: 'flex:0', onclick: () => { if (confirmDel(`刪除群組「${g.name}」和裡面所有標籤？`)) { g.tags.forEach(t => a.forEach(p => p.tags = p.tags.filter(x => x !== t))); S.tagGroups.splice(gi, 1); mark('tagGroups', 'photos'); render(); } } }, '刪除群組')),
         h('div', { class: 'tl' }, g.tags.map((t, ti) => h('span', {}, t,
           h('button', { title: '重新命名', onclick: () => { const n = (prompt('新名稱', t) || '').trim(); if (!n || n === t) return; if (allTags.includes(n)) return toast('已經有這個標籤了'); g.tags[ti] = n; a.forEach(p => p.tags = p.tags.map(x => x === t ? n : x)); S.crafts.forEach(c => c.tags = c.tags.map(x => x === t ? n : x)); mark('tagGroups', 'photos', 'crafts'); render(); } }, '✎'),
           h('button', { title: '刪除', onclick: () => { if (!confirmDel(`刪除標籤「${t}」？`)) return; g.tags.splice(ti, 1); a.forEach(p => p.tags = p.tags.filter(x => x !== t)); mark('tagGroups', 'photos'); render(); } }, '×')))),
-        h('div', { class: 'row', style: 'flex-wrap:nowrap' }, addIn, h('button', { class: 'btn small ghost', style: 'flex:0;white-space:nowrap', onclick: () => { const n = addIn.value.trim(); if (!n) return; if (allTags.includes(n)) return toast('已經有這個標籤了'); g.tags.push(n); mark('tagGroups'); render(); } }, '＋ 新增標籤'))));
+        h('div', { class: 'row', style: 'flex-wrap:nowrap' }, addIn, h('button', { class: 'btn small ghost', style: 'flex:0;white-space:nowrap', onclick: add }, '＋ 新增項目'))));
     });
     box.append(h('button', { class: 'btn ghost', onclick: () => { S.tagGroups.push({ name: '新群組', tags: [] }); mark('tagGroups'); render(); } }, '＋ 新增標籤群組（前台多一排）'));
+
+    box.append(h('h2', { style: 'margin-top:28px' }, '照片'), bar, h('div', { class: 'split', style: 'grid-template-columns:1fr 300px' }, h('div', {}, grid, !idx.length && h('p', { class: 'hint' }, '沒有符合的照片。')), panel));
   }
 
   /* ═════════ 設定 ═════════ */
@@ -362,12 +394,72 @@
       h('div', { class: 'tl' }, st.teachers.map((t, i) => h('span', {}, t, h('button', { onclick: () => { st.teachers.splice(i, 1); mark('settings'); render(); } }, '×')))),
       (() => { const i = h('input', { placeholder: '老師暱稱', style: 'max-width:180px' }); return h('div', { class: 'row', style: 'flex-wrap:nowrap' }, i, h('button', { class: 'btn small ghost', style: 'flex:0;white-space:nowrap', onclick: () => { const n = i.value.trim(); if (n && !st.teachers.includes(n)) { st.teachers.push(n); mark('settings'); render(); } } }, '＋ 新增老師')); })()));
     if (!DEMO) {
-      const pw = h('input', { type: 'password', placeholder: '新密碼（至少 6 個字）', style: 'max-width:240px' });
-      box.append(h('div', { class: 'card' }, h('h2', {}, '修改後台密碼'), h('div', { class: 'row', style: 'flex-wrap:nowrap' }, pw, h('button', { class: 'btn', style: 'flex:0;white-space:nowrap', onclick: async () => { try { await call('setPassword', { password: pw.value }); pw.value = ''; toast('密碼已更新'); } catch (e) { toast(e.message); } } }, '更新密碼'))));
+      if (!who) box.append(h('div', { class: 'card' }, h('h2', {}, '帳號與密碼'), h('p', { class: 'hint' }, 'Apps Script 還是舊版本。請貼上最新的 gas/Code.gs，並部署「新版本」後重新登入。')));
+      else { box.append(passwordCard()); if (who.role === 'admin') box.append(accountsCard()); }
     } else {
       box.append(h('div', { class: 'card' }, h('h2', {}, '示範模式'), h('p', { class: 'hint', style: 'margin-bottom:10px' }, '目前沒有串接 Google Sheet（data/config.js 的 api 是空的），所有資料只存在這個瀏覽器。照 gas/部署說明.md 設定完成後就會變成正式模式。'),
         h('button', { class: 'btn danger', onclick: () => { if (confirm('清除這個瀏覽器裡的示範資料，回到初始範例？')) { localStorage.removeItem('wayee-demo'); location.reload(); } } }, '清除示範資料')));
     }
+  }
+
+  /* ───── 修改自己的密碼 ───── */
+  function passwordCard() {
+    const mk = (label, ac) => { const i = h('input', { type: 'password', autocomplete: ac }); return [i, h('label', { class: 'f' }, h('span', { class: 't' }, label), i)]; };
+    const [old, oldL] = mk('目前密碼', 'current-password'), [pw, pwL] = mk('新密碼（至少 6 個字）', 'new-password'), [pw2, pw2L] = mk('再輸入一次新密碼', 'new-password');
+    return h('form', { class: 'card', onsubmit: async e => {
+      e.preventDefault();
+      if (!old.value) return toast('請輸入目前密碼');
+      if (pw.value.length < 6) return toast('新密碼至少 6 個字');
+      if (pw.value !== pw2.value) return toast('兩次輸入的新密碼不一樣');
+      try { const r = await call('setPassword', { oldPassword: old.value, password: pw.value }); token = r.token; sessionStorage.setItem('wayee-token', token); old.value = pw.value = pw2.value = ''; toast('密碼已更新'); } catch (x) { toast(x.message); }
+    } }, h('h2', {}, '修改我的密碼'), h('p', { class: 'hint', style: 'margin-bottom:10px' }, `目前登入：${who.user}（${ROLE[who.role]}）`),
+      h('div', { class: 'row' }, oldL, pwL, pw2L), h('button', { class: 'btn' }, '更新密碼'));
+  }
+
+  /* ───── 帳號管理（只有管理員看得到，伺服器端也會檢查） ───── */
+  function randomPw(n = 8) {   // 不用容易看錯的 0 O 1 l I
+    const set = 'abcdefghjkmnpqrstuvwxyz23456789';
+    return [...crypto.getRandomValues(new Uint32Array(n))].map(x => set[x % set.length]).join('');
+  }
+  async function copyText(text, el) {
+    try { await navigator.clipboard.writeText(text); toast('已複製'); }
+    catch { el.focus(); el.select(); toast(document.execCommand('copy') ? '已複製' : '請手動複製選取的文字'); }
+  }
+  const shareText = a => `微雨漫作 後台帳號\n網址：${location.origin}${location.pathname}\n帳號：${a.user}\n密碼：${a.password}\n身分：${ROLE[a.role]}\n登入後請到「設定 → 修改我的密碼」換成自己的密碼。`;
+  let draft = { user: '', password: '', role: 'teacher' };
+  function accountsCard() {
+    draft.password = draft.password || randomPw();
+    const user = h('input', { value: draft.user, placeholder: '例如 amy 或 小米老師', autocomplete: 'off', maxlength: 20, oninput: e => draft.user = e.target.value });
+    const pw = h('input', { value: draft.password, autocomplete: 'off', spellcheck: 'false', oninput: e => draft.password = e.target.value });
+    const role = h('select', { onchange: e => draft.role = e.target.value }, Object.entries(ROLE).reverse().map(([k, n]) => h('option', { value: k, selected: k === draft.role }, n)));
+    role.value = draft.role;
+    const form = h('form', { onsubmit: async e => {
+      e.preventDefault();
+      const a = { user: draft.user.trim(), password: draft.password, role: draft.role };
+      if (!a.user) return toast('請輸入帳號');
+      if (a.password.length < 6) return toast('密碼至少 6 個字');
+      const btn = form.querySelector('button[type=submit]'); btn.disabled = true;
+      try { const r = await call('createAccount', a); accounts = r.accounts; created = a; draft = { user: '', password: '', role: 'teacher' }; render(); toast('帳號已建立'); }
+      catch (x) { btn.disabled = false; toast(x.message); }
+    } },
+      h('div', { class: 'row' }, h('label', { class: 'f' }, h('span', { class: 't' }, '帳號'), user),
+        h('label', { class: 'f' }, h('span', { class: 't' }, '密碼（已自動產生，可自己改）'), pw),
+        h('label', { class: 'f' }, h('span', { class: 't' }, '身分'), role)),
+      h('div', { class: 'btns2' }, h('button', { class: 'btn', type: 'submit' }, '建立帳號'), h('button', { class: 'btn ghost', type: 'button', onclick: () => { draft.password = pw.value = randomPw(); } }, '換一組密碼')));
+    let share = null;
+    if (created) {
+      const ta = h('textarea', { readonly: true, rows: 6, 'aria-label': '要傳給對方的帳號資訊' }); ta.value = shareText(created);
+      share = h('div', { class: 'share' }, h('p', {}, h('b', {}, '帳號已建立，複製下面內容傳給對方。'), h('span', { class: 'hint' }, ' 密碼只會顯示這一次。')), ta,
+        h('div', { class: 'btns2' }, h('button', { class: 'btn', type: 'button', onclick: () => copyText(ta.value, ta) }, '複製'), h('button', { class: 'btn ghost', type: 'button', onclick: () => { created = null; render(); } }, '關閉')));
+    }
+    const rows = accounts.map(a => h('tr', {}, h('td', {}, a.user), h('td', {}, h('span', { class: `badge ${a.role === 'admin' ? '' : 'web'}` }, ROLE[a.role])),
+      h('td', {}, a.owner ? h('span', { class: 'hint' }, '主管理員，不能刪除') : a.user === who.user ? h('span', { class: 'hint' }, '目前登入中') : h('button', { class: 'btn small danger', type: 'button', onclick: async () => {
+        if (!confirmDel(`確定刪除帳號「${a.user}」？刪除後對方立刻無法使用後台。`)) return;
+        try { const r = await call('deleteAccount', { user: a.user }); accounts = r.accounts; if (created && created.user === a.user) created = null; render(); toast('帳號已刪除'); } catch (x) { toast(x.message); }
+      } }, '刪除'))));
+    return h('div', { class: 'card' }, h('h2', {}, '帳號管理'), h('p', { class: 'hint', style: 'margin-bottom:10px' }, '老師可以使用後台所有功能、修改自己的密碼；只有管理員可以新增、刪除帳號。對方忘記密碼時，刪除帳號後用同一個帳號重新建立即可。'),
+      form, share, h('h3', {}, `目前帳號（${accounts.length}）`),
+      h('div', { class: 'tw' }, h('table', { class: 't' }, h('thead', {}, h('tr', {}, ['帳號', '身分', ''].map(x => h('th', {}, x)))), h('tbody', {}, rows))));
   }
 
   /* ═════════ 外框 ═════════ */
@@ -379,11 +471,14 @@
     if (view[0] !== 'calendar' && view[0] !== 'settings') main.append(h('div', { class: 'top' }, h('h2', { style: 'margin:0' }, view[1]), h('span', { class: 'grow' }), seedNote(view[0]), h('button', { class: 'btn', id: 'saveBtn', disabled: !dirty.size, onclick: () => saveAll().catch(e => toast(e.message)) }, dirty.size ? `儲存變更（${dirty.size}）` : '已儲存')));
     else main.append(h('div', { class: 'top' }, view[0] === 'settings' ? h('h2', { style: 'margin:0' }, '設定') : null, view[0] === 'settings' ? h('span', { class: 'grow' }) : null, view[0] === 'settings' ? h('button', { class: 'btn', id: 'saveBtn', disabled: !dirty.size, onclick: () => saveAll().catch(e => toast(e.message)) }, dirty.size ? `儲存變更（${dirty.size}）` : '已儲存') : null));
     if (view[0] === 'calendar') { const t = main.querySelector('.top'); if (!t.childNodes.length) t.remove(); }
+    marks = [];
     view[2](main);
+    paint();
     const meSel = h('select', { onchange: e => { localStorage.setItem('wayee-me', e.target.value); } }, h('option', { value: '' }, '（不指定）'), S.settings.teachers.map(t => h('option', { value: t, selected: t === me() }, t)));
     app.replaceChildren(h('div', { class: 'shell' },
-      h('nav', { class: 'side', 'aria-label': '後台選單' }, h('h1', {}, '微雨漫作 後台'), TABS.map(([k, n]) => h('button', { class: 'tab', 'aria-current': k === tab, onclick: () => { tab = k; localStorage.setItem('wayee-tab', k); render(); scrollTo(0, 0); } }, n + (dirtyIn(k) ? ' •' : ''))), h('span', { class: 'grow' }),
-        h('label', { class: 'hint' }, '我是哪位老師', meSel), h('a', { class: 'hint', href: 'index.html', target: '_blank' }, '看前台（聖誕版）'), h('a', { class: 'hint', href: 'index_original.html', target: '_blank' }, '看前台（常態版）'), h('button', { class: 'tab', onclick: () => { sessionStorage.removeItem('wayee-token'); location.reload(); } }, '登出')),
+      h('nav', { class: 'side', 'aria-label': '後台選單' }, h('h1', {}, '微雨漫作 後台'), TABS.map(([k, n]) => h('button', { class: 'tab', 'aria-current': k === tab, onclick: () => { created = null; tab = k; localStorage.setItem('wayee-tab', k); render(); scrollTo(0, 0); } }, n + (dirtyIn(k) ? ' •' : ''))), h('span', { class: 'grow' }),
+        who && h('p', { class: 'hint who' }, `${who.user}（${ROLE[who.role]}）`),
+        h('label', { class: 'hint' }, '我是哪位老師', meSel), h('a', { class: 'hint', href: 'index.html', target: '_blank' }, '看前台（聖誕版）'), h('a', { class: 'hint', href: 'index_original.html', target: '_blank' }, '看前台（常態版）'), h('button', { class: 'tab', onclick: async () => { try { await call('logout'); } catch { /* 登入已失效也照樣登出 */ } sessionStorage.removeItem('wayee-token'); location.reload(); } }, '登出')),
       main));
     scrollTo(0, keepScroll);
   }
@@ -393,10 +488,11 @@
 
   /* ───── 登入 ───── */
   function loginView(msg) {
-    const pw = h('input', { type: 'password', autocomplete: 'current-password', placeholder: DEMO ? '示範模式：隨便輸入' : '管理密碼', 'aria-label': '管理密碼' }), er = h('p', { class: 'err', role: 'alert' }, msg || '');
-    const go = async e => { e.preventDefault(); er.textContent = ''; try { const r = await call('login', { password: pw.value }); token = r.token; sessionStorage.setItem('wayee-token', token); start(); } catch (x) { er.textContent = x.message; } };
-    $('#app').replaceChildren(h('form', { class: 'login', onsubmit: go }, h('h1', {}, '微雨漫作 後台'), h('p', { class: 'hint' }, DEMO ? '示範模式（尚未串接 Google Sheet）' : '請輸入管理密碼'), pw, h('button', { class: 'btn' }, '登入'), er));
-    pw.focus();
+    const user = h('input', { name: 'username', autocomplete: 'username', autocapitalize: 'none', spellcheck: 'false', placeholder: '帳號', 'aria-label': '帳號', style: 'margin-bottom:10px' });
+    const pw = h('input', { type: 'password', autocomplete: 'current-password', placeholder: DEMO ? '示範模式：隨便輸入' : '密碼', 'aria-label': '密碼' }), er = h('p', { class: 'err', role: 'alert' }, msg || '');
+    const go = async e => { e.preventDefault(); er.textContent = ''; if (!DEMO && !user.value.trim()) { er.textContent = '請輸入帳號'; return; } try { const r = await call('login', { user: user.value.trim(), password: pw.value }); token = r.token; sessionStorage.setItem('wayee-token', token); start(); } catch (x) { er.textContent = x.message; } };
+    $('#app').replaceChildren(h('form', { class: 'login', onsubmit: go }, h('h1', {}, '微雨漫作 後台'), h('p', { class: 'hint' }, DEMO ? '示範模式（尚未串接 Google Sheet）' : '請輸入帳號與密碼'), user, pw, h('button', { class: 'btn' }, '登入'), er));
+    user.focus();
   }
   async function start() { try { await load(); render(); } catch (e) { loginView(e.message); } }
   if (DEMO || token) start(); else loginView();

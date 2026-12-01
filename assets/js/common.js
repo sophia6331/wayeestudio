@@ -16,13 +16,15 @@
   W.todayKey = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
   W.sessions = D.schedule.map((o, n) => {
     const t = o.course && D.courses[o.course], shown = t && t.published !== false;
-    const course = o.market ? null : t ? { name: t.name, fee: o.fee ?? t.fee, page: shown ? t.page : undefined } : { name: o.title || '手作課', fee: o.fee || 0 };
+    const course = o.market ? null : t ? { name: t.name, fee: t.fee, page: shown ? t.page : undefined } : { name: o.title || '手作課', fee: o.fee || 0 };
     return { n, id: o.course || '', date: o.date, time: o.time || '', hot: o.hot, course, past: o.date < W.todayKey };
   });
   W.bookable = W.sessions.filter(s => s.course && !s.past).sort((a, b) => (a.date + a.time).localeCompare(b.date + b.time));
   W.whenText = s => `${s.date.replace(/-/g, '/')}（${WEEK[new Date(s.date + 'T00:00').getDay()]}）${s.time || '時間另行通知'}`;
   W.shortWhen = s => `${+s.date.slice(5, 7)}/${+s.date.slice(8)}（${WEEK[new Date(s.date + 'T00:00').getDay()]}）${s.time}`;
-  W.money = n => `NT$ ${n.toLocaleString()}`;
+  /* 費用：純數字顯示成 NT$；文字（如「依現場作品而定」）照原文顯示 */
+  W.isPrice = v => /^[\d,]+$/.test(String(v ?? '').trim());
+  W.money = v => W.isPrice(v) ? `NT$ ${Number(String(v).replace(/,/g, '')).toLocaleString()}` : String(v ?? '').trim() || '請 LINE 詢問';
 
   /* 社群圖示：放官方 logo 到 public/images/icons/（facebook / instagram / line，.svg 或 .png），沒有檔案時顯示文字 */
   const icon = (file, text) => `<img src="public/images/icons/${file}.svg" alt="" onerror="if(!this.dataset.p){this.dataset.p=1;this.src=this.src.replace('.svg','.png')}else{this.remove()}"><span>${text}</span>`;
@@ -89,7 +91,7 @@
     const f = form.elements;
     f.session.innerHTML = list.map(s => `<option value="${s.n}">${esc(s.course.name)}｜${W.shortWhen(s)}</option>`).join('');
     if (selected != null && list.some(s => s.n == selected)) f.session.value = selected;
-    const fill = () => { const s = W.sessions[f.session.value]; if (!s) return; f.when.value = W.whenText(s); f.fee.value = `${W.money(s.course.fee)}（示範）`; };
+    const fill = () => { const s = W.sessions[f.session.value]; if (!s) return; f.when.value = W.whenText(s); f.fee.value = `${W.money(s.course.fee)}${W.isPrice(s.course.fee) ? '（示範）' : ''}`; };
     f.session.onchange = fill; fill();
     form.onsubmit = e => {
       e.preventDefault();
