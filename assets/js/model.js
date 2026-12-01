@@ -7,20 +7,33 @@
     const v = o[k];
     if (typeof v === 'string') o[k] = v.replace(OLD_PNG, '$1.webp'); else if (v && typeof v === 'object') toWebp(v);
   });
-  /* 整天開放：從開始時間起每 1.5 小時一個時段 */
-  const SLOT = 90;
+  /* 整天開放：每次 1.5 小時，開始時間每 30 分鐘一個 */
+  const SLOT = 90, STEP = 30;
   const toMin = t => { const [h, m] = String(t || '0:0').split(':'); return +h * 60 + +m; };
   const toTime = n => `${String(Math.floor(n / 60)).padStart(2, '0')}:${String(n % 60).padStart(2, '0')}`;
-  const allSlots = o => { const a = []; if (o.time && o.end) for (let t = toMin(o.time); t + SLOT <= Math.min(toMin(o.end), 1440 - 1); t += SLOT) a.push(toTime(t)); return a; };
-  const slots = o => allSlots(o).filter(t => !(o.off || []).includes(t));
-  /* 開放日的可選項目 → { name, fee, id }；courses 是 { 代號: 課程 } */
-  const items = (o, courses, crafts) => (o.items || []).map(it => {
-    if (it.type === 'course') { const c = courses[it.id]; return c && { name: c.name, fee: c.fee, id: it.id }; }
-    if (it.type === 'craft') { const c = crafts.find(x => x.id === it.id); return c && { name: c.name, fee: c.fee, id: it.id }; }
-    return { name: it.name, fee: it.fee, id: '' };
+  const slots = o => { const a = []; if (o.time && o.end) for (let t = toMin(o.time); t + SLOT <= Math.min(toMin(o.end), 1440 - 1); t += STEP) a.push(toTime(t)); return a; };
+  const inOpen = (o, t) => !!t && t >= o.time && t < o.end;
+  /* 手作項目清單：照片牆標籤裡的「手作項目」群組 */
+  const catList = groups => ((groups || []).find(g => g.name === '手作項目') || (groups || [])[0] || { tags: [] }).tags;
+  /* 沒指定分類的作品：依作品的標籤或名稱猜一個 */
+  const guessCat = (name, tags, cats) => cats.find(c => (tags || []).includes(c)) || cats.find(c => (tags || []).some(t => c.includes(t) || t.includes(c)) || String(name).includes(c)) || '';
+  /* 開放日的可選作品 → { name, fee, id, cat }；courses 是 { 代號: 課程 } */
+  const items = (o, courses, crafts, cats = []) => (o.items || []).map(it => {
+    const w = it.type === 'course' ? courses[it.id] : it.type === 'craft' ? crafts.find(x => x.id === it.id) : it;
+    if (!w) return null;
+    return { name: w.name, fee: w.fee, id: it.type ? it.id : '', cat: it.cat !== undefined ? it.cat : guessCat(w.name, (w.page && w.page.tags) || w.tags, cats) };
   }).filter(Boolean);
+  /* 官網的兩層選單：手作項目 → 作品（直接勾選的項目可以沒有作品） */
+  const menu = (o, courses, crafts, cats = []) => {
+    const works = items(o, courses, crafts, cats);
+    const names = [...new Set([...(o.cats || []), ...works.map(w => w.cat).filter(Boolean)])];
+    const rank = n => { const i = cats.indexOf(n); return i < 0 ? cats.length : i; };
+    const list = names.sort((a, b) => rank(a) - rank(b)).map(name => ({ name, works: works.filter(w => w.cat === name) }));
+    const other = works.filter(w => !w.cat);
+    return other.length ? [...list, { name: '其他', works: other }] : list;
+  };
   const M = window.WAYEE_MODEL = {
-    KEYS, uid, SLOT, toMin, toTime, allSlots, slots, items,
+    KEYS, uid, SLOT, STEP, toMin, toTime, slots, inOpen, catList, guessCat, items, menu,
     /* 後台儲存過的集合，會蓋掉 content.js 裡的範例；沒存過的集合沿用範例 */
     merge(D, remote) {
       if (remote) KEYS.forEach(k => { if (remote[k] !== undefined && remote[k] !== null) D[k] = remote[k]; });

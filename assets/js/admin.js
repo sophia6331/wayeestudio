@@ -62,7 +62,21 @@
   const ROLE = { admin: '管理員', teacher: '老師' };
   const PREV = {};                                   // 剛上傳、還沒部署的照片預覽
   const src = p => PREV[p] || p || '';
-  const mark = (...k) => { k.forEach(x => dirty.add(x)); const b = $('#saveBtn'); if (b) { b.disabled = false; b.textContent = `儲存變更（${dirty.size}）`; } paint(); };
+  const mark = (...k) => { k.forEach(x => dirty.add(x)); paintSave(); paint(); };
+  /* ───── 儲存中：按鈕換成轉圈圈＋文字，避免重複點擊 ───── */
+  let saving = false;
+  const spin = (btn, text) => btn.replaceChildren(h('i', { class: 'spin', 'aria-hidden': 'true' }), text);
+  function paintSave() {
+    const b = $('#saveBtn'); if (!b) return;
+    b.disabled = saving || !dirty.size; b.classList.toggle('busy', saving);
+    if (saving) spin(b, '儲存中'); else b.textContent = dirty.size ? `儲存變更（${dirty.size}）` : '已儲存';
+  }
+  async function busy(btn, text, task) {
+    if (btn.classList.contains('busy')) return;
+    const old = [...btn.childNodes];
+    btn.classList.add('busy'); btn.disabled = true; spin(btn, text);
+    try { return await task(); } finally { btn.classList.remove('busy'); btn.disabled = false; btn.replaceChildren(...old); }
+  }
 
   /* ───── 未儲存標示：和「資料庫裡的版本」比對，有新增、修改、換順序的項目就浮起來 ───── */
   const TRACKED = ['hero', 'courses', 'schedule', 'crafts'];
@@ -98,6 +112,11 @@
     who = res.me || null; accounts = res.accounts || [];
   }
   async function saveAll() {
+    if (saving) return;
+    saving = true; paintSave();
+    try { await saveDirty(); } finally { saving = false; paintSave(); }
+  }
+  async function saveDirty() {
     const keys = [...dirty];
     for (const k of keys) {
       const value = clone(COLLECTIONS[k]()), snap = TRACKED.includes(k) && snapshot(k);
@@ -179,23 +198,33 @@
   let calMonth = new Date(new Date().getFullYear(), new Date().getMonth(), 1), calSel = ymd(new Date()), calTeacher = '';
   const me = () => localStorage.getItem('wayee-me') || '';
   const cap = () => +S.settings.capacity || 10;
-  const timesOf = s => s.open ? M.slots(s) : [s.time || ''];
+  const inSession = (s, t) => s.open ? M.inOpen(s, t) : (t || '') === (s.time || '');
+  /* 開放日：每筆預約佔 1.5 小時，回傳從 time 起 1.5 小時內同時在場的最多人數 */
+  function peakAt(date, time) {
+    const from = M.toMin(time), list = bookings.filter(b => b.date === date && b.time).map(b => [M.toMin(b.time), +b.people || 0]);
+    const points = [from, ...list.map(x => x[0]).filter(t => t > from && t < from + M.SLOT)];
+    return Math.max(...points.map(p => list.reduce((n, [t, k]) => n + (t <= p && p < t + M.SLOT ? k : 0), 0)));
+  }
   /* 一天內的時段：開課行程＋預約，依「開始時間」分組 */
   function slotsOf(date) {
     const g = {};
     const at = t => g[t || ''] = g[t || ''] || { time: t || '', classes: [], books: [] };
-    S.schedule.filter(s => s.date === date).forEach(s => timesOf(s).forEach(t => at(t).classes.push(s)));
+    const day = S.schedule.filter(s => s.date === date), opens = day.filter(s => s.open);
+    day.filter(s => !s.open).forEach(s => at(s.time).classes.push(s));
     bookings.filter(b => b.date === date).forEach(b => at(b.time).books.push(b));
+    if (opens.length) Object.values(g).forEach(x => { x.classes.push(...opens.filter(o => inSession(o, x.time))); if (x.time) x.peak = peakAt(date, x.time); });
     return Object.values(g).sort((a, b) => a.time.localeCompare(b.time));
   }
   const className = s => s.market ? '市集擺攤' : s.open ? (s.title || '手作自由選') : s.course ? ((S.courses.find(c => c.id === s.course) || {}).name || s.course) : (s.title || '手作課');
   const used = sl => sl.books.reduce((n, b) => n + (+b.people || 0), 0);
   const level = n => n > cap() ? 'full' : n >= cap() * .8 ? 'warn' : '';
 
-  const itemsOf = s => M.items(s, Object.fromEntries(S.courses.map(c => [c.id, c])), S.crafts);
+  const cats = () => M.catList(S.tagGroups);
+  const itemsOf = s => M.items(s, Object.fromEntries(S.courses.map(c => [c.id, c])), S.crafts, cats());
+  const optionNames = s => [...(s.cats || []), ...itemsOf(s).map(i => i.name)];   // 開放日可能被預約的名稱
   function bookingDialog(b) {
     const isNew = !b.id, dl = h('dialog'), d = { ...b };
-    const names = [...new Set([...S.schedule.flatMap(s => s.open ? itemsOf(s).map(i => i.name) : [className(s)]), ...S.courses.map(c => c.name), ...S.crafts.map(c => c.name)])];
+    const names = [...new Set([...S.schedule.flatMap(s => s.open ? optionNames(s) : [className(s)]), ...S.courses.map(c => c.name), ...S.crafts.map(c => c.name)])];
     const teacher = h('select', { onchange: e => d.teacher = e.target.value }, h('option', { value: '' }, '未指定'), S.settings.teachers.map(t => h('option', { value: t, selected: t === d.teacher }, t)));
     const mk = (l, k, type = 'text', extra = {}) => { const i = h('input', { type, value: d[k] ?? '', ...extra }); i.oninput = () => d[k] = type === 'number' ? +i.value : i.value; return h('label', { class: 'f' }, h('span', { class: 't' }, l), i); };
     dl.append(h('h2', {}, isNew ? '新增預約' : '編輯預約'),
@@ -203,13 +232,15 @@
       h('datalist', { id: 'cn' }, names.map(n => h('option', { value: n }))), mk('項目（課程名稱）', 'course', 'text', { list: 'cn' }),
       h('div', { class: 'row' }, mk('人數', 'people', 'number', { min: 1, max: 30 }), mk('暱稱', 'nick')),
       h('label', { class: 'f' }, h('span', { class: 't' }, '老師'), teacher), mk('備註', 'note'),
-      h('div', { class: 'dlgbtn' }, !isNew && h('button', { class: 'btn danger', type: 'button', onclick: async () => { if (!confirmDel('確定刪除這筆預約？')) return; await call('deleteBooking', { id: b.id }); bookings = bookings.filter(x => x.id !== b.id); dl.close(); render(); toast('已刪除'); } }, '刪除'), h('span', { style: 'flex:1' }), h('button', { class: 'btn ghost', type: 'button', onclick: () => dl.close() }, '取消'),
-        h('button', { class: 'btn', type: 'button', onclick: async () => {
+      h('div', { class: 'dlgbtn' }, !isNew && h('button', { class: 'btn danger', type: 'button', onclick: e => { if (!confirmDel('確定刪除這筆預約？')) return; busy(e.currentTarget, '刪除中', async () => { try { await call('deleteBooking', { id: b.id }); } catch (x) { return toast(x.message); } bookings = bookings.filter(x => x.id !== b.id); dl.close(); render(); toast('已刪除'); }); } }, '刪除'), h('span', { style: 'flex:1' }), h('button', { class: 'btn ghost', type: 'button', onclick: () => dl.close() }, '取消'),
+        h('button', { class: 'btn', type: 'button', onclick: e => {
           if (!d.date || !d.course || !d.nick) return toast('請填日期、項目和暱稱');
           d.people = Math.max(1, +d.people || 1);
+          busy(e.currentTarget, '儲存中', async () => {
           try { const r = await call('saveBooking', { booking: d }); if (isNew) bookings.push({ ...d, id: r.id, source: 'manual' }); else Object.assign(bookings.find(x => x.id === b.id), d); } catch (e) { return toast(e.message); }
           calSel = d.date; const dd = new Date(d.date + 'T00:00'); calMonth = new Date(dd.getFullYear(), dd.getMonth(), 1);
           dl.close(); render(); toast('已儲存');
+          });
         } }, '儲存')));
     dl.onclose = () => dl.remove(); document.body.append(dl); dl.showModal();
   }
@@ -230,8 +261,9 @@
     for (let d = 1; d <= days; d++) {
       const key = `${y}-${pad(m + 1)}-${pad(d)}`;
       const cell = h('div', { class: `day${key === calSel ? ' sel' : ''}${key === today ? ' today' : ''}`, role: 'button', tabindex: 0, onclick: () => { calSel = key; render(); } }, h('span', { class: 'num' }, d));
+      S.schedule.filter(o => o.date === key && o.open).forEach(o => cell.append(h('span', { class: 'chip zero' }, h('span', {}, `開放 ${o.time}–${o.end}`))));
       slotsOf(key).forEach(sl => {
-        const n = used(sl), mk = !sl.books.length && sl.classes.length && sl.classes.every(c => c.market);
+        const n = sl.peak ?? used(sl), mk = !sl.books.length && sl.classes.length && sl.classes.every(c => c.market);
         cell.append(h('span', { class: `chip ${mk ? 'mkt' : n === 0 ? 'zero' : level(n)}` }, h('span', {}, `${sl.time || '時間未定'}`), h('b', {}, mk ? '市集' : `${n}/${cap()}`)));
       });
       grid.append(cell);
@@ -242,13 +274,15 @@
     /* 當日明細 */
     const dt = new Date(calSel + 'T00:00'), sl = slotsOf(calSel);
     box.append(h('h3', { style: 'margin-top:22px' }, `${calSel.replace(/-/g, '/')}（${WEEK[dt.getDay()]}）`));
-    if (!sl.length) box.append(h('p', { class: 'hint' }, '這天沒有開課行程，也沒有預約。要加預約請按右上角「新增預約」。'));
+    const opens = S.schedule.filter(o => o.date === calSel && o.open);
+    opens.forEach(o => box.append(h('p', { class: 'prep' }, `整天開放 ${o.time}–${o.end}：${className(o)}（每次 1.5 小時，座位以重疊時段計算）`)));
+    if (!sl.length) box.append(h('p', { class: 'hint' }, opens.length ? '目前沒有人預約。要加預約請按右上角「新增預約」。' : '這天沒有開課行程，也沒有預約。要加預約請按右上角「新增預約」。'));
     sl.forEach(s => {
-      const n = used(s), lv = level(n);
+      const n = s.peak ?? used(s), lv = level(n);
       const mine = b => !calTeacher || (calTeacher === '-' ? !b.teacher : b.teacher === calTeacher);
       const prep = {}; s.books.forEach(b => prep[b.course] = (prep[b.course] || 0) + (+b.people || 0));
       box.append(h('section', { class: 'slot' },
-        h('header', {}, h('h3', {}, s.time || '時間未定'), h('span', {}, `已有 ${n} ／ ${cap()} 人`), h('div', { class: `bar ${lv}` }, h('i', { style: `width:${Math.min(100, n / cap() * 100)}%` })),
+        h('header', {}, h('h3', {}, s.time || '時間未定'), h('span', {}, s.peak === undefined ? `已有 ${n} ／ ${cap()} 人` : `此時間開始 ${used(s)} 人；1.5 小時內最多同時 ${n} ／ ${cap()} 人`), h('div', { class: `bar ${lv}` }, h('i', { style: `width:${Math.min(100, n / cap() * 100)}%` })),
           lv === 'full' && h('span', { class: 'badge', style: 'background:#F7DCDC;color:#a33' }, n > cap() ? `超過座位 ${n - cap()} 人` : '座位已滿'),
           h('button', { class: 'btn small ghost', onclick: () => bookingDialog({ date: calSel, time: s.time, course: '', people: 1, nick: '', teacher: me(), note: '' }) }, '＋ 這個時段加預約')),
         s.classes.length > 0 && h('p', { class: 'prep' }, '開課行程：', s.classes.map(c => className(c)).join('、')),
@@ -292,7 +326,7 @@
         h('button', { class: 'btn', style: 'margin-top:10px;width:100%', onclick: () => { a.push({ id: slug(), name: '新主題課程', fee: 800, published: false, images: [''], tags: [], place: clone(window.WAYEE_DATA.studio || { name: '', address: '' }), description: '', gallery: [] }); courseSel = a.length - 1; mark('courses'); render(); } }, '＋ 新增主題課程')),
       c ? watch(h('div', { class: 'card' },
         h('div', { class: 'row', style: 'align-items:center' }, h('h2', { style: 'margin:0;flex:2' }, c.name || '（未命名）'), CHK('上架（前台顯示這個頁面）', c, 'published'),
-          h('button', { class: 'btn small danger', style: 'flex:0', onclick: () => { if (!confirmDel(`刪除「${c.name}」？\n每月課表裡連到這堂課的場次，會改成不連結（直接開預約表單）。`)) return; S.schedule.forEach(s => { if (s.items) s.items = s.items.map(it => it.type === 'course' && it.id === c.id ? { name: c.name, fee: c.fee } : it); if (s.course === c.id) { s.title = c.name; s.fee = c.fee; delete s.course; } }); a.splice(courseSel, 1); courseSel = 0; mark('courses', 'schedule'); render(); } }, '刪除')),
+          h('button', { class: 'btn small danger', style: 'flex:0', onclick: () => { if (!confirmDel(`刪除「${c.name}」？\n每月課表裡連到這堂課的場次，會改成不連結（直接開預約表單）。`)) return; S.schedule.forEach(s => { if (s.items) s.items = s.items.map(it => it.type === 'course' && it.id === c.id ? { name: c.name, fee: c.fee, cat: it.cat } : it); if (s.course === c.id) { s.title = c.name; s.fee = c.fee; delete s.course; } }); a.splice(courseSel, 1); courseSel = 0; mark('courses', 'schedule'); render(); } }, '刪除')),
         h('div', { class: 'row' }, F('課程名稱', c, 'name'), F('費用（每人，數字或文字）', c, 'fee', { ph: '980 或 依現場選的作品而定', hint: '只填數字會顯示成「NT$ 980／人」；填文字就照原文顯示（建議 18 字內）。' })),
         h('h3', {}, '照片（前 5 張會當成縮圖切換）'), imgList(c.images, 'courses', '照片'),
         F('標籤（用頓號或逗號分開）', c, 'tags', { ph: '肌理畫、新手友善' }),
@@ -310,9 +344,9 @@
   /* 這個場次時段上的預約；match = 看起來就是報名這個場次（預設勾選用） */
   function bookingsOf(s) {
     if (s.market) return [];
-    const names = s.open ? itemsOf(s).map(i => i.name) : [className(s)], times = timesOf(s);
-    return effective().filter(b => b.date === s.date && times.includes(b.time || '')).map(b => ({ b,
-      match: names.includes(b.course) || (b.source === 'web' && S.schedule.filter(x => x.date === b.date && timesOf(x).includes(b.time || '')).length === 1) }));
+    const names = s.open ? optionNames(s) : [className(s)];
+    return effective().filter(b => b.date === s.date && inSession(s, b.time)).map(b => ({ b,
+      match: names.includes(b.course) || (b.source === 'web' && S.schedule.filter(x => x.date === b.date && inSession(x, b.time)).length === 1) }));
   }
   async function freshBookings() { try { const r = await call('listBookings'); if (r.bookings) bookings = r.bookings; } catch { toast('讀不到最新預約，先用目前畫面上的資料'); } }
   function queue(id, change) {
@@ -338,23 +372,20 @@
   const srcText = b => b.source === 'web' ? '官網預約' : '老師輸入';
   /* 改場次：回傳 false = 使用者按取消，回到編輯視窗 */
   async function handleMove(before, after) {
-    const shifted = before.date !== after.date || (before.time || '') !== (after.time || '');
-    if (!shifted && !before.open && !after.open) return true;
+    const newDate = before.date !== after.date, newTime = (before.time || '') !== (after.time || '');
+    if (!newDate && !newTime && !before.open && !after.open) return true;
     await freshBookings();
     const found = bookingsOf(before); if (!found.length) return true;
-    const open = after.market ? [] : timesOf(after);
-    if (!shifted) {
-      const left = found.filter(x => !open.includes(x.b.time || '')).length;
-      return !left || confirm(`有 ${left} 筆預約在這次取消開放的時段。\n場次修改後，這些預約仍留在原時段，請到「預約日曆」調整。要繼續嗎？`);
+    if (!newDate && after.open) {   // 同一天調整開放時間：預約時間不動，只提醒落在範圍外的
+      const left = found.filter(x => !inSession(after, x.b.time)).length;
+      return !left || confirm(`有 ${left} 筆預約不在新的開放時間內。\n場次修改後，這些預約仍留在原時段，請到「預約日曆」調整。要繼續嗎？`);
     }
-    const delta = M.toMin(after.time) - M.toMin(before.time);
     const rows = found.map(({ b, match }) => {
-      let time = b.time || '';
-      if (!before.open && !after.open) time = after.time || '';
-      else if (time && before.time && after.time) time = M.toTime(Math.max(0, Math.min(1439, M.toMin(time) + delta)));
-      const ok = open.includes(time);
-      return { id: b.id, date: after.date, time, checked: match && ok, main: who_(b), sub: `${srcText(b)}｜${b.date.slice(5).replace('-', '/')} ${b.time || '時間未定'} → ${after.date.slice(5).replace('-', '/')} ${time || '時間未定'}${ok ? '' : '（不在新的開放時段）'}` };
-    });
+      const time = after.open ? b.time || '' : after.market ? b.time || '' : after.time || '';
+      const ok = !after.market && inSession(after, time);
+      return { id: b.id, date: after.date, time, same: b.date === after.date && (b.time || '') === time, checked: match && ok, main: who_(b), sub: `${srcText(b)}｜${b.date.slice(5).replace('-', '/')} ${b.time || '時間未定'} → ${after.date.slice(5).replace('-', '/')} ${time || '時間未定'}${ok ? '' : '（新場次沒有開放這個時間）'}` };
+    }).filter(x => !x.same);
+    if (!rows.length) return true;
     const r = await pickBookings({ title: `有 ${rows.length} 筆預約，要一起移到新時間嗎？`, hint: '勾選要移動的預約，按「儲存變更」後生效。官網預約的學員記得用 LINE 通知。', rows,
       buttons: [{ action: 'keep', cls: 'ghost', text: () => '預約留在原時段' }, { action: 'move', needs: true, text: n => `移動 ${n} 筆預約` }] });
     if (!r) return false;
@@ -388,11 +419,15 @@
     const isNew = !s, before = s ? clone(s) : null;
     const d = s ? clone(s) : { id: M.uid('s'), date, time: '10:00', course: S.courses[0] ? S.courses[0].id : '', hot: false };
     let kind = kindOf(d);
-    d.off = d.off || []; d.items = d.items || [];
+    d.items = d.items || [];
+    d.cats = d.cats || [];
+    if (d.open) d.items = d.items.map(it => ({ ...it, cat: it.cat !== undefined ? it.cat : (itemsOf({ items: [it] })[0] || { cat: '' }).cat }));
     const dl = h('dialog', { class: 'wide' }), body = h('div');
     const input = (label, key, type, after) => h('label', { class: 'f' }, h('span', { class: 't' }, label), h('input', { type, value: d[key] ?? '', onchange: e => { d[key] = e.target.value; after && after(); } }));
     const has = (type, id) => d.items.some(i => i.type === type && i.id === id);
-    const tick = (type, c) => h('label', {}, h('input', { type: 'checkbox', checked: has(type, c.id), onchange: e => { d.items = e.target.checked ? [...d.items, { type, id: c.id }] : d.items.filter(i => !(i.type === type && i.id === c.id)); } }), c.name);
+    const tick = (type, c) => h('label', {}, h('input', { type: 'checkbox', checked: has(type, c.id), onchange: e => { d.items = e.target.checked ? [...d.items, { type, id: c.id, cat: M.guessCat(c.name, c.tags, cats()) }] : d.items.filter(i => !(i.type === type && i.id === c.id)); draw(); } }), c.name);
+    const catSelect = (value, change) => h('select', { 'aria-label': '歸在哪個手作項目', onchange: e => change(e.target.value) }, h('option', { value: '' }, '其他（不分類）'), [...new Set([...cats(), value].filter(Boolean))].map(n => h('option', { value: n, selected: n === value }, n)));
+    const workName = it => (itemsOf({ items: [it] })[0] || {}).name;
     function draw() {
       const parts = [
         h('div', { class: 'row' }, input('日期', 'date', 'date'),
@@ -402,15 +437,19 @@
       if (kind === 'link') parts.push(h('label', { class: 'f' }, h('span', { class: 't' }, '主題課程'), h('select', { onchange: e => d.course = e.target.value }, S.courses.map(c => h('option', { value: c.id, selected: c.id === d.course }, c.name + (c.published ? '' : '（下架）'))))));
       if (kind === 'free') parts.push(h('div', { class: 'row' }, input('課程名稱', 'title', 'text'), input('費用（數字或文字）', 'fee', 'text')));
       if (kind === 'open') {
-        const all = M.allSlots(d), custom = d.items.filter(i => !i.type);
-        const name = h('input', { placeholder: '其他項目名稱' }), fee = h('input', { placeholder: '費用（數字或文字）' });
+        const all = M.slots(d), picked = d.items.filter(workName);
+        const name = h('input', { placeholder: '其他作品名稱' }), fee = h('input', { placeholder: '費用（數字或文字）' });
+        let newCat = '';
         parts.push(input('官網顯示的名稱', 'title', 'text'),
-          h('span', { class: 'hint' }, '可預約時段（每段 1.5 小時，取消勾選＝不開放，例如午休）'),
-          h('div', { class: 'tagbox' }, all.length ? all.map(t => h('label', {}, h('input', { type: 'checkbox', checked: !d.off.includes(t), onchange: e => { d.off = e.target.checked ? d.off.filter(x => x !== t) : [...d.off, t]; } }), `${t}–${M.toTime(M.toMin(t) + M.SLOT)}`)) : h('p', { class: 'hint' }, '結束時間要比開始時間晚至少 1.5 小時。')),
-          h('span', { class: 'hint' }, '可選項目：主題課程'), h('div', { class: 'tagbox' }, S.courses.map(c => tick('course', c))),
-          h('span', { class: 'hint' }, '可選項目：其他手作'), h('div', { class: 'tagbox' }, S.crafts.map(c => tick('craft', c))),
-          h('div', { class: 'tl' }, custom.map(i => h('span', {}, `${i.name}${i.fee !== undefined && i.fee !== '' ? `（${i.fee}）` : ''}`, h('button', { type: 'button', title: '移除', onclick: () => { d.items.splice(d.items.indexOf(i), 1); draw(); } }, '×')))),
-          h('div', { class: 'row', style: 'flex-wrap:nowrap;margin-bottom:12px' }, name, fee, h('button', { class: 'btn small ghost', type: 'button', style: 'flex:0;min-width:auto', onclick: () => { const n = name.value.trim(); if (!n) return toast('請輸入項目名稱'); d.items.push({ name: n, fee: feeVal(fee.value) }); draw(); } }, '＋ 加入')));
+          h('p', { class: 'hint', style: 'margin-bottom:12px' }, all.length ? `官網可選的開始時間：${all[0]}～${all[all.length - 1]}，每 30 分鐘一個，每次 1.5 小時。` : '結束時間要比開始時間晚至少 1.5 小時。'),
+          h('h3', {}, '手作項目（直接勾選，不指定作品也能預約）'),
+          h('div', { class: 'tagbox' }, cats().map(n => h('label', {}, h('input', { type: 'checkbox', checked: d.cats.includes(n), onchange: e => { d.cats = e.target.checked ? [...d.cats, n] : d.cats.filter(x => x !== n); } }), n))),
+          h('h3', {}, '指定作品（可不勾；與手作項目可同時設定）'),
+          h('span', { class: 'hint' }, '主題課程'), h('div', { class: 'tagbox' }, S.courses.map(c => tick('course', c))),
+          h('span', { class: 'hint' }, '其他手作'), h('div', { class: 'tagbox' }, S.crafts.map(c => tick('craft', c))),
+          h('div', { class: 'row', style: 'margin-bottom:12px' }, name, fee, catSelect(newCat, v => newCat = v), h('button', { class: 'btn small ghost', type: 'button', style: 'flex:0;min-width:auto', onclick: () => { const n = name.value.trim(); if (!n) return toast('請輸入作品名稱'); d.items.push({ name: n, fee: feeVal(fee.value), cat: newCat }); draw(); } }, '＋ 加入')),
+          picked.length ? h('div', { class: 'works' }, h('span', { class: 'hint' }, '已選作品：官網點到右邊的手作項目時，才會展開這個作品'),
+            picked.map(it => h('div', {}, h('span', {}, workName(it)), catSelect(it.cat, v => it.cat = v), h('button', { class: 'btn small danger', type: 'button', onclick: () => { d.items.splice(d.items.indexOf(it), 1); draw(); } }, '移除')))) : null);
       }
       if (kind !== 'market') parts.push(h('label', { class: 'f chk' }, h('input', { type: 'checkbox', checked: d.hot, onchange: e => d.hot = e.target.checked }), '熱門（月曆上標色）'));
       body.replaceChildren(...parts.filter(Boolean));
@@ -422,9 +461,9 @@
       if (kind === 'link') { if (!d.course) return toast('請選主題課程'); o.course = d.course; }
       if (kind === 'free') { if (!(d.title || '').trim()) return toast('請填課程名稱'); Object.assign(o, { title: d.title.trim(), fee: feeVal(d.fee) }); }
       if (kind === 'open') {
-        Object.assign(o, { open: true, title: (d.title || '').trim() || '手作自由選', end: d.end, off: d.off.filter(t => M.allSlots(d).includes(t)), items: d.items });
-        if (!M.slots(o).length) return toast('至少要開放一個時段');
-        if (!itemsOf(o).length) return toast('請勾選或加入至少一個可選項目');
+        Object.assign(o, { open: true, title: (d.title || '').trim() || '手作自由選', end: d.end, cats: d.cats, items: d.items });
+        if (!M.slots(o).length) return toast('結束時間要比開始時間晚至少 1.5 小時');
+        if (!o.cats.length && !itemsOf(o).length) return toast('請勾選至少一個手作項目或作品');
       }
       if (!isNew) {
         if (sig(o) === sig(before)) return dl.close();
@@ -436,8 +475,8 @@
     d.openTitle = kind === 'open';
     draw();
     dl.append(h('h2', {}, isNew ? '新增場次' : '編輯場次'), body,
-      h('div', { class: 'dlgbtn' }, !isNew && h('button', { class: 'btn danger', type: 'button', onclick: async () => { if (await removeSession(s)) { dl.close(); render(); } } }, '刪除'), h('span', { style: 'flex:1' }),
-        h('button', { class: 'btn ghost', type: 'button', onclick: () => dl.close() }, '取消'), h('button', { class: 'btn', type: 'button', onclick: done }, '完成')));
+      h('div', { class: 'dlgbtn' }, !isNew && h('button', { class: 'btn danger', type: 'button', onclick: e => busy(e.currentTarget, '處理中', async () => { if (await removeSession(s)) { dl.close(); render(); } }) }, '刪除'), h('span', { style: 'flex:1' }),
+        h('button', { class: 'btn ghost', type: 'button', onclick: () => dl.close() }, '取消'), h('button', { class: 'btn', type: 'button', onclick: e => busy(e.currentTarget, '處理中', done) }, '完成')));
     dl.onclose = () => dl.remove(); document.body.append(dl); dl.showModal();
   }
 
@@ -493,6 +532,16 @@
   }
 
   /* ═════════ 照片牆 ═════════ */
+  const catGroup = () => Math.max(0, S.tagGroups.findIndex(g => g.name === '手作項目'));
+  /* 手作項目改名或刪除（to 空字串）時，同步開放日的勾選；有改到回傳 true */
+  function retag(from, to) {
+    let hit = false;
+    S.schedule.filter(s => s.open).forEach(s => {
+      if ((s.cats || []).includes(from)) { s.cats = s.cats.map(x => x === from ? to : x).filter(Boolean); hit = true; }
+      (s.items || []).forEach(it => { if (it.cat === from) { it.cat = to; hit = true; } });
+    });
+    return hit;
+  }
   let photoSel = -1, photoFilter = '';
   function viewPhotos(box) {
     curKeys = ['photos', 'tagGroups']; const a = S.photos;
@@ -521,8 +570,8 @@
       box.append(h('section', { class: 'tgrp' },
         h('div', { class: 'row', style: 'align-items:center' }, h('input', { value: g.name, 'aria-label': '群組名稱', onchange: e => { g.name = e.target.value; mark('tagGroups'); } }), h('button', { class: 'btn small danger', style: 'flex:0', onclick: () => { if (confirmDel(`刪除群組「${g.name}」和裡面所有標籤？`)) { g.tags.forEach(t => a.forEach(p => p.tags = p.tags.filter(x => x !== t))); S.tagGroups.splice(gi, 1); mark('tagGroups', 'photos'); render(); } } }, '刪除群組')),
         h('div', { class: 'tl' }, g.tags.map((t, ti) => h('span', {}, t,
-          h('button', { title: '重新命名', onclick: () => { const n = (prompt('新名稱', t) || '').trim(); if (!n || n === t) return; if (allTags.includes(n)) return toast('已經有這個標籤了'); g.tags[ti] = n; a.forEach(p => p.tags = p.tags.map(x => x === t ? n : x)); S.crafts.forEach(c => c.tags = c.tags.map(x => x === t ? n : x)); mark('tagGroups', 'photos', 'crafts'); render(); } }, '✎'),
-          h('button', { title: '刪除', onclick: () => { if (!confirmDel(`刪除標籤「${t}」？`)) return; g.tags.splice(ti, 1); a.forEach(p => p.tags = p.tags.filter(x => x !== t)); mark('tagGroups', 'photos'); render(); } }, '×')))),
+          h('button', { title: '重新命名', onclick: () => { const n = (prompt('新名稱', t) || '').trim(); if (!n || n === t) return; if (allTags.includes(n)) return toast('已經有這個標籤了'); g.tags[ti] = n; a.forEach(p => p.tags = p.tags.map(x => x === t ? n : x)); S.crafts.forEach(c => c.tags = c.tags.map(x => x === t ? n : x)); if (gi === catGroup()) { retag(t, n); mark('schedule'); } mark('tagGroups', 'photos', 'crafts'); render(); } }, '✎'),
+          h('button', { title: '刪除', onclick: () => { if (!confirmDel(`刪除標籤「${t}」？`)) return; if (gi === catGroup() && retag(t, '')) mark('schedule'); g.tags.splice(ti, 1); a.forEach(p => p.tags = p.tags.filter(x => x !== t)); mark('tagGroups', 'photos'); render(); } }, '×')))),
         h('div', { class: 'row', style: 'flex-wrap:nowrap' }, addIn, h('button', { class: 'btn small ghost', style: 'flex:0;white-space:nowrap', onclick: add }, '＋ 新增項目'))));
     });
     box.append(h('button', { class: 'btn ghost', onclick: () => { S.tagGroups.push({ name: '新群組', tags: [] }); mark('tagGroups'); render(); } }, '＋ 新增標籤群組（前台多一排）'));
@@ -556,7 +605,7 @@
       if (!old.value) return toast('請輸入目前密碼');
       if (pw.value.length < 6) return toast('新密碼至少 6 個字');
       if (pw.value !== pw2.value) return toast('兩次輸入的新密碼不一樣');
-      try { const r = await call('setPassword', { oldPassword: old.value, password: pw.value }); token = r.token; sessionStorage.setItem('wayee-token', token); old.value = pw.value = pw2.value = ''; toast('密碼已更新'); } catch (x) { toast(x.message); }
+      await busy(e.target.querySelector('button.btn'), '儲存中', async () => { try { const r = await call('setPassword', { oldPassword: old.value, password: pw.value }); token = r.token; sessionStorage.setItem('wayee-token', token); old.value = pw.value = pw2.value = ''; toast('密碼已更新'); } catch (x) { toast(x.message); } });
     } }, h('h2', {}, '修改我的密碼'), h('p', { class: 'hint', style: 'margin-bottom:10px' }, `目前登入：${who.user}（${ROLE[who.role]}）`),
       h('div', { class: 'row' }, oldL, pwL, pw2L), h('button', { class: 'btn' }, '更新密碼'));
   }
@@ -583,9 +632,10 @@
       const a = { user: draft.user.trim(), password: draft.password, role: draft.role };
       if (!a.user) return toast('請輸入帳號');
       if (a.password.length < 6) return toast('密碼至少 6 個字');
-      const btn = form.querySelector('button[type=submit]'); btn.disabled = true;
-      try { const r = await call('createAccount', a); accounts = r.accounts; created = a; draft = { user: '', password: '', role: 'teacher' }; render(); toast('帳號已建立'); }
-      catch (x) { btn.disabled = false; toast(x.message); }
+      await busy(form.querySelector('button[type=submit]'), '建立中', async () => {
+        try { const r = await call('createAccount', a); accounts = r.accounts; created = a; draft = { user: '', password: '', role: 'teacher' }; render(); toast('帳號已建立'); }
+        catch (x) { toast(x.message); }
+      });
     } },
       h('div', { class: 'row' }, h('label', { class: 'f' }, h('span', { class: 't' }, '帳號'), user),
         h('label', { class: 'f' }, h('span', { class: 't' }, '密碼（已自動產生，可自己改）'), pw),
@@ -598,9 +648,10 @@
         h('div', { class: 'btns2' }, h('button', { class: 'btn', type: 'button', onclick: () => copyText(ta.value, ta) }, '複製'), h('button', { class: 'btn ghost', type: 'button', onclick: () => { created = null; render(); } }, '關閉')));
     }
     const rows = accounts.map(a => h('tr', {}, h('td', {}, a.user), h('td', {}, h('span', { class: `badge ${a.role === 'admin' ? '' : 'web'}` }, ROLE[a.role])),
-      h('td', {}, a.owner ? h('span', { class: 'hint' }, '主管理員，不能刪除') : a.user === who.user ? h('span', { class: 'hint' }, '目前登入中') : h('button', { class: 'btn small danger', type: 'button', onclick: async () => {
+      h('td', {}, a.owner ? h('span', { class: 'hint' }, '主管理員，不能刪除') : a.user === who.user ? h('span', { class: 'hint' }, '目前登入中') : h('button', { class: 'btn small danger', type: 'button', onclick: async e => {
+        const btn = e.currentTarget;
         if (!confirmDel(`確定刪除帳號「${a.user}」？刪除後對方立刻無法使用後台。`)) return;
-        try { const r = await call('deleteAccount', { user: a.user }); accounts = r.accounts; if (created && created.user === a.user) created = null; render(); toast('帳號已刪除'); } catch (x) { toast(x.message); }
+        await busy(btn, '刪除中', async () => { try { const r = await call('deleteAccount', { user: a.user }); accounts = r.accounts; if (created && created.user === a.user) created = null; render(); toast('帳號已刪除'); } catch (x) { toast(x.message); } });
       } }, '刪除'))));
     return h('div', { class: 'card' }, h('h2', {}, '帳號管理'), h('p', { class: 'hint', style: 'margin-bottom:10px' }, '老師可以使用後台所有功能、修改自己的密碼；只有管理員可以新增、刪除帳號。對方忘記密碼時，刪除帳號後用同一個帳號重新建立即可。'),
       form, share, h('h3', {}, `目前帳號（${accounts.length}）`),
@@ -625,6 +676,7 @@
         who && h('p', { class: 'hint who' }, `${who.user}（${ROLE[who.role]}）`),
         h('label', { class: 'hint' }, '我是哪位老師', meSel), h('a', { class: 'hint', href: 'index.html', target: '_blank' }, '看前台（聖誕版）'), h('a', { class: 'hint', href: 'index_original.html', target: '_blank' }, '看前台（常態版）'), h('button', { class: 'tab', onclick: async () => { try { await call('logout'); } catch { /* 登入已失效也照樣登出 */ } sessionStorage.removeItem('wayee-token'); location.reload(); } }, '登出')),
       main));
+    paintSave();
     scrollTo(0, keepScroll);
   }
   const TABKEYS = { hero: ['hero'], courses: ['courses'], schedule: ['schedule'], crafts: ['crafts'], photos: ['photos', 'tagGroups'], settings: ['settings'] };

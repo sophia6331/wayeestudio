@@ -17,14 +17,14 @@
   const MD = window.WAYEE_MODEL;
   W.sessions = D.schedule.map((o, n) => {
     if (o.open) {   // 整天開放：預約時自選時段與項目
-      const course = { name: o.title || '手作自由選', fee: '依項目而定', open: true, items: MD.items(o, D.courses, D.crafts), slots: MD.slots(o), end: o.end };
+      const course = { name: o.title || '手作自由選', fee: '依項目而定', open: true, menu: MD.menu(o, D.courses, D.crafts, MD.catList(D.tagGroups)), slots: MD.slots(o), end: o.end };
       return { n, id: '', date: o.date, time: o.time || '', hot: o.hot, course, past: o.date < W.todayKey };
     }
     const t = o.course && D.courses[o.course], shown = t && t.published !== false;
     const course = o.market ? null : t ? { name: t.name, fee: t.fee, page: shown ? t.page : undefined } : { name: o.title || '手作課', fee: o.fee || 0 };
     return { n, id: o.course || '', date: o.date, time: o.time || '', hot: o.hot, course, past: o.date < W.todayKey };
   });
-  W.bookable = W.sessions.filter(s => s.course && !s.past && (!s.course.open || (s.course.slots.length && s.course.items.length))).sort((a, b) => (a.date + a.time).localeCompare(b.date + b.time));
+  W.bookable = W.sessions.filter(s => s.course && !s.past && (!s.course.open || (s.course.slots.length && s.course.menu.length))).sort((a, b) => (a.date + a.time).localeCompare(b.date + b.time));
   W.timeText = s => s.course && s.course.open ? `${s.time}–${s.course.end}` : s.time;
   W.whenText = s => `${s.date.replace(/-/g, '/')}（${WEEK[new Date(s.date + 'T00:00').getDay()]}）${W.timeText(s) || '時間另行通知'}`;
   W.shortWhen = s => `${+s.date.slice(5, 7)}/${+s.date.slice(8)}（${WEEK[new Date(s.date + 'T00:00').getDay()]}）${W.timeText(s)}`;
@@ -59,8 +59,9 @@
       ${title ? `<h2>${title}</h2>` : ''}
       <label>課程名稱<select name="session" required></select></label>
       <label>日期與時間<input name="when" readonly tabindex="-1"></label>
-      <label data-open hidden>時段（每段 1.5 小時）<select name="slot" required disabled></select></label>
-      <label data-open hidden>手作項目<select name="craft" required disabled></select></label>
+      <label data-open hidden>時段（每次 1.5 小時）<select name="slot" required disabled></select></label>
+      <div class="pick" data-cats hidden><span>手作項目</span><div class="opts" role="radiogroup" aria-label="手作項目"></div></div>
+      <div class="pick" data-works hidden><span>作品</span><div class="opts" role="radiogroup" aria-label="作品"></div></div>
       <label>費用（每人）<input name="fee" readonly tabindex="-1"></label>
       <label>人數<span class="stepper"><button type="button" data-step="-1" aria-label="減少人數">−</button><input name="people" type="number" min="1" max="20" value="1" required inputmode="numeric"><button type="button" data-step="1" aria-label="增加人數">＋</button></span></label>
       <label>LINE 暱稱<input name="nick" required maxlength="40" autocomplete="nickname" placeholder="讓我們認得你"></label>
@@ -100,26 +101,38 @@
     f.session.innerHTML = list.map(s => `<option value="${s.n}">${esc(s.course.name)}｜${W.shortWhen(s)}</option>`).join('');
     if (selected != null && list.some(s => s.n == selected)) f.session.value = selected;
     const price = v => `${W.money(v)}${W.isPrice(v) ? '（示範）' : ''}`;
+    const catBox = form.querySelector('[data-cats]'), workBox = form.querySelector('[data-works]');
+    const radios = (name, list) => list.map((x, i) => `<label><input type="radio" name="${name}" value="${i}" required><span>${esc(x.name)}</span></label>`).join('');
+    const picked = () => {   // 目前點選的手作項目與作品
+      const c = (W.sessions[f.session.value] || {}).course, on = n => form.querySelector(`[name=${n}]:checked`);
+      const cat = c && c.open && on('cat') ? c.menu[on('cat').value] : null;
+      return { cat, work: cat && on('work') ? cat.works[on('work').value] : null };
+    };
     const update = () => {
       const s = W.sessions[f.session.value]; if (!s) return;
-      const c = s.course, slot = c.open && f.slot.value, item = c.open && c.items[f.craft.value];
-      f.when.value = slot ? W.whenText({ ...s, course: null, time: `${slot}–${MD.toTime(MD.toMin(slot) + MD.SLOT)}` }) : W.whenText(s);
-      f.fee.value = c.open ? (f.craft.value !== '' && item ? price(item.fee) : '依項目而定') : price(c.fee);
+      const slot = s.course.open && f.slot.value, { cat, work } = picked();
+      f.when.value = slot ? W.whenText({ date: s.date, time: `${slot}–${MD.toTime(MD.toMin(slot) + MD.SLOT)}` }) : W.whenText(s);
+      f.fee.value = !s.course.open ? price(s.course.fee) : work ? price(work.fee) : cat && !cat.works.length ? '依作品而定' : '依項目而定';
+    };
+    const showWorks = () => {
+      const { cat } = picked(), list = cat ? cat.works : [];
+      workBox.hidden = !list.length; workBox.querySelector('.opts').innerHTML = radios('work', list);
     };
     const fill = () => {
       const s = W.sessions[f.session.value]; if (!s) return;
       const open = !!s.course.open;
-      form.querySelectorAll('[data-open]').forEach(l => { l.hidden = !open; l.querySelector('select').disabled = !open; });
+      form.querySelectorAll('label[data-open]').forEach(l => { l.hidden = !open; l.querySelector('select').disabled = !open; });
       f.slot.innerHTML = open ? `<option value="">請選擇時段</option>${s.course.slots.map(t => `<option value="${t}">${t}–${MD.toTime(MD.toMin(t) + MD.SLOT)}</option>`).join('')}` : '';
-      f.craft.innerHTML = open ? `<option value="">請選擇項目</option>${s.course.items.map((x, i) => `<option value="${i}">${esc(x.name)}</option>`).join('')}` : '';
-      update();
+      catBox.hidden = !open; catBox.querySelector('.opts').innerHTML = open ? radios('cat', s.course.menu) : '';
+      showWorks(); update();
     };
-    f.session.onchange = fill; f.slot.onchange = f.craft.onchange = update; fill();
+    f.session.onchange = fill; f.slot.onchange = update;
+    catBox.onchange = () => { showWorks(); update(); }; workBox.onchange = update; fill();
     form.onsubmit = e => {
       e.preventDefault();
       if (!f.nick.value.trim()) { f.nick.value = ''; return form.reportValidity(); }
       const s = W.sessions[f.session.value], keep = f.session.value;
-      const item = s.course.open ? s.course.items[f.craft.value] : { name: s.course.name, id: s.id }, time = s.course.open ? f.slot.value : s.time;
+      const { cat, work } = picked(), item = s.course.open ? work || { name: cat.name, id: '' } : { name: s.course.name, id: s.id }, time = s.course.open ? f.slot.value : s.time;
       const finish = () => { form.reset(); f.session.value = keep; fill(); W.showDone(); };
       if (!D.api) return finish();
       const btn = form.querySelector('button.btn'); btn.disabled = true;
