@@ -41,12 +41,14 @@
   /* Header / Footer / 預約視窗 */
   const home = page === 'home' ? '' : W.home;
   $('#header').innerHTML = `
-    <a class="brand" href="${home}#news">${T.logoHeader === T.logoHeaderSolid ? `<img class="logo" src="${T.logoHeader}" alt="">` : `<img class="logo logo-hero" src="${T.logoHeader}" alt=""><img class="logo logo-solid" src="${T.logoHeaderSolid}" alt="">`}<span><b>微雨漫作</b><small>Wayee Studio</small></span></a>
+    <a class="brand" href="${W.home}">${T.logoHeader === T.logoHeaderSolid ? `<img class="logo" src="${T.logoHeader}" alt="">` : `<img class="logo logo-hero" src="${T.logoHeader}" alt=""><img class="logo logo-solid" src="${T.logoHeaderSolid}" alt="">`}<span><b>微雨漫作</b><small>Wayee Studio</small></span></a>
     <button class="menu-btn" aria-expanded="false" aria-controls="nav"><i></i><span class="sr">選單</span></button>
     <nav id="nav" aria-label="主選單">
       <a href="${home}#news">最新活動</a><a href="${home}#calendar">本月課程</a><a href="${home}#about">關於微雨</a><a href="${home}#contact">聊聊合作</a>
       <a class="shop" data-link="shop" target="_blank" rel="noopener">線上商城<span class="sr">（另開視窗）</span></a>
     </nav>`;
+  /* 點 logo：回到最上面，網址不帶 #news（首頁上不重新整理；內頁則照連結回首頁） */
+  if (page === 'home') $('.brand').addEventListener('click', e => { e.preventDefault(); window.scrollTo({ top: 0, behavior: 'smooth' }); history.replaceState(null, '', location.pathname + location.search); });
   $('#footer').innerHTML = `
     <img src="${T.logoFooter}" alt="微雨漫作標誌" width="85" height="100">
     <p class="studio">微雨漫作工作室</p>
