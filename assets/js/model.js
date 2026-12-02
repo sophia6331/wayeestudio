@@ -2,10 +2,10 @@
 (() => {
   const KEYS = ['hero', 'courses', 'schedule', 'crafts', 'photos', 'tagGroups', 'settings'];
   const uid = p => `${p}${Math.random().toString(36).slice(2, 8)}`;
-  const OLD_PNG = /(public\/images\/(?:首頁_核心手作課程\/扭扭棒|首頁_核心手作課程\/石膏彩繪|首頁_核心手作課程\/黏土手作|首頁_許願課程\/動物湯圓吊飾球|首頁_許願課程\/聖誕襪掛飾|首頁_關於微雨\/about))\.png/g;
+  const OLD_IMG = /(public\/images\/(?:首頁_核心手作課程\/(?:扭扭棒|石膏彩繪|黏土手作|鉤針編織|肌理畫|曼陀羅點點畫|羊毛氈)|首頁_許願課程\/(?:動物湯圓吊飾球|聖誕襪掛飾|石膏擺設彩繪盤)|首頁_關於微雨\/about))\.(?:png|jpg)/g;
   const toWebp = o => Object.keys(o).forEach(k => {
     const v = o[k];
-    if (typeof v === 'string') o[k] = v.replace(OLD_PNG, '$1.webp'); else if (v && typeof v === 'object') toWebp(v);
+    if (typeof v === 'string') o[k] = v.replace(OLD_IMG, '$1.webp'); else if (v && typeof v === 'object') toWebp(v);
   });
   /* 整天開放：每次 1.5 小時，開始時間每 30 分鐘一個 */
   const SLOT = 90, STEP = 30;

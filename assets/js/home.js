@@ -6,7 +6,7 @@
   const icon = k => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[k] || ICONS.arrow}</svg>`;
   $('#slides').innerHTML = D.hero.map((s, i) => {
     const out = /^https?:/.test(s.link);
-    return `<div class="slide${i ? '' : ' on'}"><img src="${esc(s.image)}" alt=""${i ? ' loading="lazy"' : ''}><div class="copy"><h1>${esc(s.title)}</h1><p>${esc(s.subtitle)}</p><a class="cta" href="${esc(s.link)}"${out ? ' target="_blank" rel="noopener"' : ''}>${esc(s.cta)}<i>${icon(s.icon)}</i></a></div></div>`;
+    return `<div class="slide${i ? '' : ' on'}"><img ${i ? 'data-' : 'fetchpriority="high" '}src="${esc(s.image)}" alt=""><div class="copy"><h1>${esc(s.title)}</h1><p>${esc(s.subtitle)}</p><a class="cta" href="${esc(s.link)}"${out ? ' target="_blank" rel="noopener"' : ''}>${esc(s.cta)}<i>${icon(s.icon)}</i></a></div></div>`;
   }).join('');
   $('#heroTabs').innerHTML = D.hero.map((s, i) => `<button type="button" aria-current="${!i}">${esc(s.tab)}</button>`).join('');
 
@@ -24,7 +24,11 @@
   /* 主視覺輪播：每 2.5 秒淡出淡入 */
   let cur = 0, timer;
   const slides = $$('.slide'), tabs = $$('#heroTabs button');
-  const show = i => { cur = i; slides.forEach((s, n) => s.classList.toggle('on', n === i)); tabs.forEach((t, n) => t.setAttribute('aria-current', n === i)); };
+  /* 第一張載完才載其他張，避免開頭同時下載好幾張大圖拖慢首屏 */
+  const loadSlide = s => { const im = s.querySelector('img[data-src]'); if (im) { im.src = im.dataset.src; im.removeAttribute('data-src'); } };
+  const first = slides[0] && slides[0].querySelector('img'), loadRest = () => slides.forEach(loadSlide);
+  if (first) { if (first.complete) loadRest(); else { first.addEventListener('load', loadRest, { once: true }); first.addEventListener('error', loadRest, { once: true }); } }
+  const show = i => { loadSlide(slides[i]); cur = i; slides.forEach((s, n) => s.classList.toggle('on', n === i)); tabs.forEach((t, n) => t.setAttribute('aria-current', n === i)); };
   const play = () => { clearInterval(timer); if (slides.length > 1) timer = setInterval(() => show((cur + 1) % slides.length), 2500); };
   tabs.forEach((t, i) => t.onclick = () => { show(i); play(); });
   play();

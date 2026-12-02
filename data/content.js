@@ -20,7 +20,7 @@ window.WAYEE_DATA = {
   links: {
     shop: 'https://myship.7-11.com.tw/general/detail/GM2409183546594',
     map: 'https://maps.app.goo.gl/aTvH35vUoVoJKRgVA',
-    line: '', fb: '', ig: ''   // 待提供
+    line: 'http://lin.ee/WptMq2aS', fb: '', ig: ''   // fb、ig 待提供
   },
   studio: where,
   hero: [
@@ -30,9 +30,9 @@ window.WAYEE_DATA = {
   ],
   /* 核心手作課程：image 放在 public/images/首頁_核心手作課程/（檔名＝項目名稱）；pos 可調整照片裁切的位置 */
   core: [
-    { name: '鉤針編織', image: 'public/images/首頁_核心手作課程/鉤針編織.jpg' }, { name: '肌理畫', image: 'public/images/首頁_核心手作課程/肌理畫.jpg' },
-    { name: '黏土手作', image: 'public/images/首頁_核心手作課程/黏土手作.webp', pos: '50% 60%' }, { name: '羊毛氈', image: 'public/images/首頁_核心手作課程/羊毛氈.jpg' },
-    { name: '曼陀羅點點畫', image: 'public/images/首頁_核心手作課程/曼陀羅點點畫.jpg' }, { name: '石膏彩繪', image: 'public/images/首頁_核心手作課程/石膏彩繪.webp' },
+    { name: '鉤針編織', image: 'public/images/首頁_核心手作課程/鉤針編織.webp' }, { name: '肌理畫', image: 'public/images/首頁_核心手作課程/肌理畫.webp' },
+    { name: '黏土手作', image: 'public/images/首頁_核心手作課程/黏土手作.webp', pos: '50% 60%' }, { name: '羊毛氈', image: 'public/images/首頁_核心手作課程/羊毛氈.webp' },
+    { name: '曼陀羅點點畫', image: 'public/images/首頁_核心手作課程/曼陀羅點點畫.webp' }, { name: '石膏彩繪', image: 'public/images/首頁_核心手作課程/石膏彩繪.webp' },
     { name: '扭扭棒', image: 'public/images/首頁_核心手作課程/扭扭棒.webp', pos: '50% 40%' }
   ],
 
@@ -97,7 +97,7 @@ window.WAYEE_DATA = {
       images: [U(P.crochet, 900, 1200)],
       description: '從起針開始，一針一針鉤出一只小包包，送給重要的人，或留給自己。（示範文案）', duration: '約 3 小時', technique: '鎖針、短針、收邊', audience: '12 歲以上，零基礎可', seats: '2～6 人成團', fee: 'NT$ 980／人' },
     { id: 'plaster-plate', wish: true, name: '石膏擺設彩繪盤', note: '從選型、灌模到彩繪 完全手作', tags: ['石膏彩繪'],
-      images: ['public/images/首頁_許願課程/石膏擺設彩繪盤.jpg'],
+      images: ['public/images/首頁_許願課程/石膏擺設彩繪盤.webp'],
       description: '從挑選模具、灌石膏到上色，完整做出一只擺放小物的彩繪盤。（示範文案）', duration: '約 2.5 小時', technique: '灌模、彩繪', audience: '8 歲以上', seats: '2～8 人成團', fee: 'NT$ 680／人' }
   ],
 

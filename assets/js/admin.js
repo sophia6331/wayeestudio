@@ -132,8 +132,8 @@
   addEventListener('beforeunload', e => { if (dirty.size) { e.preventDefault(); e.returnValue = ''; } });
 
   /* ───── 圖片 ───── */
-  /* 上傳前自動壓縮：長邊最多 2000px、WebP 品質 92；瀏覽器不支援輸出 WebP 時（例如 iPhone Safari）改存 JPG 品質 92 */
-  function resize(file, max = 2000, q = .92) {
+  /* 上傳前自動壓縮：長邊最多 1600px、WebP 品質 85；瀏覽器不支援輸出 WebP 時（例如 iPhone Safari）改存 JPG 品質 85 */
+  function resize(file, max = 1600, q = .85) {
     return new Promise((ok, no) => {
       const url = URL.createObjectURL(file), im = new Image();
       im.onload = () => {
@@ -261,10 +261,13 @@
     for (let d = 1; d <= days; d++) {
       const key = `${y}-${pad(m + 1)}-${pad(d)}`;
       const cell = h('div', { class: `day${key === calSel ? ' sel' : ''}${key === today ? ' today' : ''}`, role: 'button', tabindex: 0, onclick: () => { calSel = key; render(); } }, h('span', { class: 'num' }, d));
-      S.schedule.filter(o => o.date === key && o.open).forEach(o => cell.append(h('span', { class: 'chip zero' }, h('span', {}, `開放 ${o.time}–${o.end}`))));
+      S.schedule.filter(o => o.date === key && o.open).forEach(o => cell.append(h('span', { class: 'chip two zero' }, h('span', { class: 'r' }, h('span', {}, `開放 ${o.time}–${o.end}`)), h('span', { class: 'nm' }, className(o)))));
       slotsOf(key).forEach(sl => {
         const n = sl.peak ?? used(sl), mk = !sl.books.length && sl.classes.length && sl.classes.every(c => c.market);
-        cell.append(h('span', { class: `chip ${mk ? 'mkt' : n === 0 ? 'zero' : level(n)}` }, h('span', {}, `${sl.time || '時間未定'}`), h('b', {}, mk ? '市集' : `${n}/${cap()}`)));
+        /* 課名：優先顯示這個時段的開課行程（和「每月課表」一樣）；整天開放的時段沒有固定課，改顯示大家預約的項目 */
+        const fixed = sl.classes.filter(c => !c.open).map(className), booked = sl.books.map(b => b.course).filter(Boolean);
+        const names = mk ? [] : [...new Set(fixed.length ? fixed : booked)];
+        cell.append(h('span', { class: `chip two ${mk ? 'mkt' : n === 0 ? 'zero' : level(n)}` }, h('span', { class: 'r' }, h('span', {}, `${sl.time || '時間未定'}`), h('b', {}, mk ? '市集' : `${n}/${cap()}`)), names.length ? h('span', { class: 'nm' }, names.join('、')) : null));
       });
       grid.append(cell);
     }

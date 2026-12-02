@@ -32,8 +32,10 @@
   W.isPrice = v => /^[\d,]+$/.test(String(v ?? '').trim());
   W.money = v => W.isPrice(v) ? `NT$ ${Number(String(v).replace(/,/g, '')).toLocaleString()}` : String(v ?? '').trim() || '請 LINE 詢問';
 
-  /* 社群圖示：放官方 logo 到 public/images/icons/（facebook / instagram / line，.svg 或 .png），沒有檔案時顯示文字 */
-  const icon = (file, text) => `<img src="public/images/icons/${file}.svg" alt="" onerror="if(!this.dataset.p){this.dataset.p=1;this.src=this.src.replace('.svg','.png')}else{this.remove()}"><span>${text}</span>`;
+  /* 社群圖示：把官方 logo 放到 public/images/icons/，再把檔名和副檔名登記在下面（沒登記就只顯示文字，不會產生 404）
+     例：const ICON_FILES = { facebook: 'svg', instagram: 'svg', line: 'png' }; */
+  const ICON_FILES = {};
+  const icon = (file, text) => `${ICON_FILES[file] ? `<img src="public/images/icons/${file}.${ICON_FILES[file]}" alt="">` : ''}<span>${text}</span>`;
   W.icon = icon;
 
   /* Header / Footer / 預約視窗 */
@@ -64,7 +66,7 @@
       <div class="pick" data-works hidden><span>作品</span><div class="opts" role="radiogroup" aria-label="作品"></div></div>
       <label>費用（每人）<input name="fee" readonly tabindex="-1"></label>
       <label>人數<span class="stepper"><button type="button" data-step="-1" aria-label="減少人數">−</button><input name="people" type="number" min="1" max="20" value="1" required inputmode="numeric"><button type="button" data-step="1" aria-label="增加人數">＋</button></span></label>
-      <label>LINE 暱稱<input name="nick" required maxlength="40" autocomplete="nickname" placeholder="讓我們認得你"></label>
+      <label>LINE 暱稱（選填）<input name="nick" maxlength="40" autocomplete="nickname" placeholder="讓我們認得你"></label>
       <button class="btn wide">送出預約</button>
     </form>`;
   document.body.insertAdjacentHTML('beforeend', `
@@ -74,7 +76,7 @@
       <div id="done" hidden>
         <img src="${T.logoFooter}" alt="" width="94" height="110">
         <h2 tabindex="-1">預約成功！</h2>
-        <p>加入 LINE 官方帳號告訴我你是誰，我們會在前一天傳訊息提醒妳唷！如欲取消也請 LINE 私訊我們 😉</p>
+        <p>也歡迎加入 <a data-link="line" href="http://lin.ee/WptMq2aS" target="_blank" rel="noopener"><strong>LINE 官方帳號</strong></a> 方便連絡唷！</p>
         <button class="btn wide" data-link="line">加入 LINE 官方帳號</button>
         <small>${D.api ? '' : '這是設計預覽版，資料尚未送出。'}</small>
       </div>
@@ -130,13 +132,12 @@
     catBox.onchange = () => { showWorks(); update(); }; workBox.onchange = update; fill();
     form.onsubmit = e => {
       e.preventDefault();
-      if (!f.nick.value.trim()) { f.nick.value = ''; return form.reportValidity(); }
       const s = W.sessions[f.session.value], keep = f.session.value;
       const { cat, work } = picked(), item = s.course.open ? work || { name: cat.name, id: '' } : { name: s.course.name, id: s.id }, time = s.course.open ? f.slot.value : s.time;
       const finish = () => { form.reset(); f.session.value = keep; fill(); W.showDone(); };
       if (!D.api) return finish();
       const btn = form.querySelector('button.btn'); btn.disabled = true;
-      fetch(D.api, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ action: 'createBooking', date: s.date, time, course: item.name, courseId: item.id, people: +f.people.value, nick: f.nick.value.trim() }) })
+      fetch(D.api, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ action: 'createBooking', date: s.date, time, course: item.name, courseId: item.id, people: +f.people.value, nick: f.nick.value.trim() || '（未填）' }) })
         .then(r => r.json()).then(j => { if (!j.ok) throw 0; finish(); })
         .catch(() => W.toast('送出失敗，請再試一次，或直接用 LINE 告訴我們'))
         .finally(() => { btn.disabled = false; });

@@ -3,8 +3,11 @@
   const me = document.currentScript, run = (me.dataset.run || '').split(',').filter(Boolean);
   const load = src => new Promise((ok, no) => { const s = document.createElement('script'); s.src = src; s.async = false; s.onload = ok; s.onerror = () => no(src); document.head.appendChild(s); });
   const timeout = (p, ms) => Promise.race([p, new Promise((_, no) => setTimeout(() => no('timeout'), ms))]);
+  /* 先把這頁會用到的 js 全部預載（和等 Google Sheet 同時進行），之後依序執行時直接從快取拿 */
+  const base = ['data/content.js', 'data/config.js', 'assets/js/model.js'];
+  [...base, ...run].forEach(href => { const l = document.createElement('link'); l.rel = 'preload'; l.as = 'script'; l.href = href; document.head.appendChild(l); });
   (async () => {
-    await load('data/content.js'); await load('data/config.js'); await load('assets/js/model.js');
+    await Promise.all(base.map(load));   // async=false：同時下載、依插入順序執行
     const D = window.WAYEE_DATA, api = (window.WAYEE_CONFIG || {}).api, M = window.WAYEE_MODEL;
     D.api = api || '';
     let remote = null;

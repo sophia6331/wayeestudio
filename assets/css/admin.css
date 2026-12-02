@@ -85,6 +85,9 @@ table.t input,table.t select{padding:.3em .5em}
 .cal .day.today .num{background:var(--primary);color:#fff;border-radius:99px;padding:0 .5em}
 .cal .num{font-size:.85rem;align-self:flex-start}
 .chip{display:flex;justify-content:space-between;gap:4px;font-size:.72rem;padding:1px 5px;border-radius:5px;background:#EEF6F0;color:#3f7d58;white-space:nowrap;overflow:hidden}
+.chip.two{flex-direction:column;justify-content:flex-start;gap:0;white-space:normal;line-height:1.4;padding:2px 5px}
+.chip .r{display:flex;justify-content:space-between;gap:4px;white-space:nowrap}
+.chip .nm{display:block;overflow-wrap:anywhere;font-weight:500}
 .chip.warn{background:#FFF1D1;color:#8a6410}.chip.full{background:#F7DCDC;color:#a33}.chip.zero{background:#f1f1f1;color:#888}.chip.mkt{background:#E9E5F4;color:#5b4d8a}
 .slot{border:1px solid var(--line);border-radius:12px;padding:12px 14px;margin-bottom:12px;background:var(--paper)}
 .slot header{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:8px}
@@ -162,3 +165,4 @@ dialog.wide{width:min(620px,100% - 24px)}
 .k-pc{border:2px dashed #3f7d58;background:rgb(94 154 116/.22)}
 .k-safe{border:1px solid #E3BC62;background:#FFF4D6}
 .mv button.btn{width:auto;white-space:nowrap}
+@media (max-width:760px){.chip.two{font-size:.62rem;padding:1px 3px}.chip.two .r{gap:2px}}
