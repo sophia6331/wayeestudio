@@ -549,7 +549,7 @@
         F('Tag（首頁圖片左下角的小色塊，可多個，用頓號分開）', c, 'tags', { list: 'itemTags', ph: '黏土、鉤針編織', hint: `可用的手作項目：${itemTags.join('、')}（也可以自己打新的）` }),
         h('div', { class: 'row' }, CHK('顯示在首頁「許願課程」', c, 'wish'), CHK('照片還沒換（蓋「待更換」遮罩）', c, 'pending')),
         h('h3', {}, '照片（第 1 張是首頁卡片的主圖，內頁輪播全部顯示）'), imgList(c.images, 'crafts', '照片'),
-        F('課程說明', c, 'description', { area: true, rows: 5 }),
+        F('課程說明（空一行 = 新段落）', c, 'description', { area: true, rows: 8 }),
         h('div', { class: 'row' }, F('耗時', c, 'duration'), F('技法', c, 'technique'), F('對象', c, 'audience')), h('div', { class: 'row' }, F('名額', c, 'seats'), F('費用（文字，如 NT$ 650／人）', c, 'fee'))), 'crafts', c) : h('p', { class: 'hint' }, '還沒有手作課程。')));
   }
 

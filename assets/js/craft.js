@@ -19,7 +19,7 @@
       </div>
       <div class="craft-info">
         <h1>${esc(c.name)}</h1>
-        <p class="lede">${esc(c.description)}</p>
+        <div class="lede">${esc(c.description).split(/\n{2,}/).map(t => `<p>${t.replace(/\n/g, '<br>')}</p>`).join('')}</div>
         <dl class="facts grid2">
           <div><dt>耗時</dt><dd>${esc(c.duration)}</dd></div>
           <div><dt>技法</dt><dd>${esc(c.technique)}</dd></div>
