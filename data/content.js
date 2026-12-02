@@ -20,7 +20,9 @@ window.WAYEE_DATA = {
   links: {
     shop: 'https://myship.7-11.com.tw/general/detail/GM2409183546594',
     map: 'https://maps.app.goo.gl/aTvH35vUoVoJKRgVA',
-    line: 'http://lin.ee/WptMq2aS', fb: '', ig: ''   // fb、ig 待提供
+    line: 'http://lin.ee/WptMq2aS',
+    fb: 'https://www.facebook.com/p/%E5%BE%AE%E9%9B%A8%E6%BC%AB%E4%BD%9C-Wayee-Studio%E4%B8%89%E5%B3%BD%E5%8C%97%E5%A4%A7-61594167911598/',
+    ig: 'https://www.instagram.com/p/DdZESYbzgOw/'
   },
   studio: where,
   hero: [
