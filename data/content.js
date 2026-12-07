@@ -122,6 +122,18 @@ window.WAYEE_DATA = {
 
   /* 關於微雨：{{ }} 包起來的字會變成粗體＋強調色；空一行＝新段落 */
   about: { title: '微雨漫作 Wayee Studio', image: 'public/images/首頁_關於微雨/about.webp', text: '讓手作成為生活裡的白噪音。\n\n{{「微雨」}} 如同大自然的白噪音，細細的雨聲，讓日常的喧囂漸漸沉靜。\n\n{{「漫作」}} 代表自在而緩慢的創作，不急著完成，也不必追求完美，享受每一個創作的當下。\n\n微雨漫作是一個結合多元手作與自我藝術探索的空間，透過黏土、石膏、編織、羊毛氈、奶油肌理畫、曼陀羅點點畫等不同的創作媒材，感受指尖的溫度與藝術帶來的美好。\n\n我們相信，手作不只是完成一件作品，更是一種與自己相處的方式。在創作的過程中放慢腳步、感受內在情緒，也慢慢探索與認識自己。\n\n希望微雨漫作能成為生活中的一處小小角落，讓每個來到這裡的人，都能暫時放下忙碌，自在創作，找回屬於自己的生活節奏。\n\n讓創作安放日常，讓心情自在呼吸。' },
-  contact: { image: 'public/images/首頁_聊聊合作/co-up.webp', items: ['員工療育手作課程', '派對手作活動', '樂齡手作活動', '節慶主題工作坊', '小班課程規劃', '一對一私教', '場地租用'] }
+  contact: { image: 'public/images/首頁_聊聊合作/co-up.webp', items: ['員工療育手作課程', '派對手作活動', '樂齡手作活動', '節慶主題工作坊', '小班課程規劃', '一對一私教', '場地租用'] },
+  /* 認識我們（team.html）：照片放 public/images/認識我們/；ig 沒有就不顯示圖示；doodle 可選 yarn／palette／clay */
+  team: [
+    { id: 'weina', name: 'Weina', skill: '編織．羊毛氈手作', doodle: 'yarn', photo: 'public/images/認識我們/Weina.jpg', pos: '50% 22%',
+      ig: { handle: 'w2.crochet', url: 'https://www.instagram.com/w2.crochet/', qr: 'public/images/認識我們/qr-w2.crochet.webp?v=2' },
+      lines: ['熱愛各種可愛又療癒的手作 ♡', '尤其喜歡毛線帶來的溫度', '總是忍不住研究新作品', '希望帶著大家從零開始', '慢慢享受編織的樂趣', '把喜歡的小東西親手做出來！'] },
+    { id: 'amy', name: 'Amy', skill: '繪畫．曼陀羅．肌理畫', doodle: 'palette', photo: 'public/images/認識我們/Amy.jpg', pos: '50% 22%',
+      ig: { handle: 'meeholdspace', url: 'https://www.instagram.com/meeholdspace/', qr: 'public/images/認識我們/qr-meeholdspace.webp?v=2' },
+      lines: ['腦袋裡總有許多', '奇奇怪怪的創作靈感（笑）', '喜歡玩色彩 ♡', '也喜歡不按牌理出牌！', '畫畫不一定要照規則來', '希望大家都能放開想像力', '開心揮灑顏料', '創作出獨一無二的作品！'] },
+    { id: 'sophia', name: 'Sophia', skill: '跨領域黏土手作', doodle: 'clay', photo: 'public/images/認識我們/Sophia.webp', pos: '50% 20%',
+      ig: { handle: 'Yola_Clay', url: 'https://www.instagram.com/Yola_Clay/', qr: 'public/images/認識我們/qr-Yola_Clay.webp?v=2' },
+      lines: ['陪女兒練習黏土太入戲', '也走火入魔到自己當老師 😆', '白天做金融，下班玩黏土', '把AI、科學、財商和商業捏進課堂', '更擅長將各種包裝耗材', '透過黏土與創意 賦予新生命', '藥罐變聖誕襪，紅包袋做擺飾', '來跟我和小小老師玩黏土吧！'] }
+  ]
 };
 })();

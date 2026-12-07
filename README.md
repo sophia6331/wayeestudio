@@ -11,6 +11,7 @@
 | `course.html?id=…` | 主題課程介紹內頁（內含預約表單） |
 | `craft.html?id=…` | 其他手作課程內頁 |
 | `gallery.html` | 完整照片牆 |
+| `team.html` | 認識我們（手作老師介紹，首頁「關於微雨」下方按鈕進入）。老師資料在 `data/content.js` 的 `team`，樣式在 `assets/css/team.css` |
 | `admin.html` | 後台（不在前台選單，網址自己記） |
 
 內頁會記得你是從哪個首頁進來的，「回首頁」會回到同一個色系。
@@ -39,6 +40,7 @@ public/images/
   首頁_許願課程/           許願課程卡片照片
   首頁_關於微雨/           關於微雨的照片（about.png）
   首頁_聊聊合作/           聊聊合作的照片（還沒放，目前是示意照片）
+  認識我們/              老師照片與 IG QR code（Weina.jpg、Amy.jpg、Sophia.webp、qr-*.webp）
   uploads/               後台上傳的照片會自動存在這裡（gallery／courses／crafts／hero）
 ```
 
@@ -54,8 +56,8 @@ public/images/
 ## 後台
 
 1. 照 `gas/部署說明.md` 把 Google Sheet + Apps Script 設定好，網址貼到 `data/config.js` 的 `api`。
-2. 開 `admin.html`，輸入密碼。沒設定 api 時是「示範模式」，資料只存在自己的瀏覽器。
-3. 後台管理：預約日曆（含座位數、老師、備課摘要）、主視覺、主題課程（含下架）、每月課表、其他手作課程、照片牆與標籤、設定（座位數、老師暱稱、密碼）。
+2. 開 `admin.html`，輸入帳號與密碼。沒設定 api 時是「示範模式」，資料只存在自己的瀏覽器。
+3. 後台管理：預約日曆（含座位數、老師、備課摘要）、主視覺、主題課程（含下架）、每月課表、其他手作課程、照片牆與標籤、設定（座位數、老師暱稱、密碼、帳號管理；只有管理員能新增、刪除帳號）。
 4. 前台每次打開都會向 Google Sheet 讀最新內容；讀不到時用上次的快取，再不行就用 `content.js`。
 
 ## 上線（GitHub Pages）

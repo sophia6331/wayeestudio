@@ -146,6 +146,7 @@ button.event.past:hover{background:none}
 .about #aboutText p:first-child,.about #aboutText p:last-child{font-family:"Noto Serif TC",serif;font-size:1.12rem;color:var(--ink);letter-spacing:.08em}
 .about #aboutText p:last-child{margin:1.6em 0 0}
 .about .hl{color:var(--primary);font-weight:700}
+.about .about-cta{margin-top:1.4em}
 .about>img{object-position:50% 18%}
 .contact{background:var(--paper)}
 .services{display:grid;grid-template-columns:1fr 1fr;gap:0 28px;margin:22px 0 34px;max-width:30em}
