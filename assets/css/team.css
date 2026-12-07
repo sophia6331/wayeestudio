@@ -15,9 +15,9 @@
 
 /* 標題區 */
 .team-hero{position:relative;text-align:center;padding:clamp(14px,3vw,34px) 0 6px}
-.team-title{display:inline-block;font-family:"Huninn","Noto Sans TC",sans-serif;font-weight:400;font-size:clamp(2.4rem,7vw,4rem);letter-spacing:.1em;line-height:1.25;color:var(--ink);transform:rotate(-1.2deg);-webkit-text-stroke:.05em var(--ink);paint-order:stroke fill;text-shadow:2px 3px 0 color-mix(in srgb,var(--a),transparent 45%)}
+.team-title{display:inline-block;font-family:"Noto Serif TC",serif;font-weight:600;font-size:clamp(2.4rem,7vw,4rem);letter-spacing:.1em;line-height:1.25;color:var(--ink);transform:rotate(-1.2deg)}
 .swish{display:block;width:min(360px,70%);height:16px;margin:2px auto 0;fill:none;stroke:var(--a);stroke-width:3.4;stroke-linecap:round}
-.team-sub{margin-top:14px;font-family:"Huninn","Noto Sans TC",sans-serif;font-size:clamp(1rem,2.4vw,1.25rem);letter-spacing:.14em;color:var(--ink)}
+.team-sub{margin-top:14px;font-family:"Noto Sans TC",system-ui,sans-serif;font-size:clamp(1rem,2.4vw,1.25rem);letter-spacing:.14em;color:var(--ink)}
 .spark{position:absolute;left:clamp(0px,12vw,150px);top:2px;width:clamp(34px,5vw,56px);fill:none;stroke:var(--a);stroke-width:3.2;stroke-linecap:round}
 .cloud{position:absolute;right:clamp(0px,9vw,120px);top:-12px;width:clamp(58px,10vw,112px)}
 .cloud .cl{fill:var(--paper);stroke:var(--brush);stroke-width:2.6;stroke-linejoin:round}
@@ -39,10 +39,10 @@
 .doodle .f1{fill:var(--d)}.doodle .f2{fill:var(--paper)}.doodle .f3{fill:var(--d)}
 .doodle .d1{fill:var(--primary);stroke:none}.doodle .d2{fill:var(--a);stroke:none}.doodle .d3{fill:var(--b);stroke:none}.doodle .d4{fill:var(--c);stroke:none}
 
-.t-skill{margin-top:20px;padding:.3em 1.5em;border-radius:99px;background:var(--a-soft);font-family:"Huninn","Noto Sans TC",sans-serif;font-size:1.02rem;letter-spacing:.12em;color:var(--ink)}
+.t-skill{margin-top:20px;padding:.3em 1.5em;border-radius:99px;background:var(--a-soft);font-family:"Noto Sans TC",system-ui,sans-serif;font-size:1.02rem;letter-spacing:.12em;color:var(--ink)}
 .t-div{display:flex;align-items:center;gap:10px;width:86%;margin:16px 0 14px;font-size:.8rem;line-height:1;color:var(--brush)}
 .t-div::before,.t-div::after{content:"";flex:1;height:1px;background:var(--line2)}
-.t-text{flex:1;font-family:"Huninn","Noto Sans TC",sans-serif;font-size:1.02rem;line-height:1.95;letter-spacing:.05em;color:var(--ink)}
+.t-text{flex:1;font-family:"Noto Sans TC",system-ui,sans-serif;font-size:1.02rem;line-height:1.95;letter-spacing:.02em;color:var(--ink)}
 .t-text span{display:block}
 
 /* IG 圖示與 hover QR code */
