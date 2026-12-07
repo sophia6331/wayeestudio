@@ -205,6 +205,7 @@ input[readonly]{background:var(--bg);border-color:transparent}
   .bleed{grid-template-columns:1fr;min-height:0}
   .bleed>img{aspect-ratio:4/3;height:auto;order:-1}
   .about>img{aspect-ratio:4/5;object-position:50% 20%}
+  .contact>img{object-position:50% 0}
   .bleed .text{padding:48px 20px 64px;max-width:none}
   .view-switch{display:inline-flex}
   #calBody[data-view=list] .grid{display:none}
