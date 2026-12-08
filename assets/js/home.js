@@ -61,9 +61,13 @@
       : `<div class="grid">${cells}</div>` + (inMonth.some(s => !s.past) ? `<ul class="agenda">${list}</ul>` : `<div class="agenda">${none('這個月的課程都結束了，看看下個月吧。')}</div>`);
   }
   const sw = $('#viewSwitch'), body = $('#calBody');
-  body.dataset.view = 'list';
+  /* 網址帶 ?view=cal 就直接用月曆檢視（只有手機版面有分清單／月曆） */
+  const asCal = new URLSearchParams(location.search).get('view') === 'cal';
+  body.dataset.view = asCal ? 'cal' : 'list'; sw.setAttribute('aria-checked', asCal);
   sw.onclick = () => { const on = sw.getAttribute('aria-checked') !== 'true'; sw.setAttribute('aria-checked', on); body.dataset.view = on ? 'cal' : 'list'; };
   $('#prev').onclick = () => { month--; draw(); };
   $('#next').onclick = () => { month++; draw(); };
   draw();
+  /* 網址帶 #calendar：課表畫完後停在本月課程 */
+  if (location.hash === '#calendar') requestAnimationFrame(() => $('#calendar').scrollIntoView({ behavior: 'instant' }));
 })();
