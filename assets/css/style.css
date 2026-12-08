@@ -189,6 +189,13 @@ input[readonly]{background:var(--bg);border-color:transparent}
 #done small{display:block;margin-top:14px;color:var(--muted)}
 #toast{position:fixed;z-index:40;left:50%;bottom:24px;translate:-50% 0;width:max-content;max-width:calc(100% - 32px);background:var(--ink);color:var(--bg);padding:10px 22px;border-radius:99px;opacity:0;pointer-events:none;transition:opacity .25s}
 #toast.show{opacity:1}
+#sending{text-align:center;overflow:hidden}
+#sending,#sending:focus-visible,#sending h2:focus,#sending h2:focus-visible{outline:none}
+#sending::backdrop{background:rgb(40 30 26/.75)}
+#sending:not(.failed){background:transparent;box-shadow:none;color:#fff}
+#sending .spinner{display:block;width:52px;height:52px;margin:0 auto 18px;border:5px solid rgb(255 255 255/.35);border-top-color:#fff;border-radius:50%;animation:spin .8s linear infinite}
+#sending [data-fail] .btn{margin:22px 0 14px}
+@keyframes spin{to{transform:rotate(360deg)}}
 
 @media (max-width:1040px){
   .core-grid li{width:calc((100% - 42px)/4)}
