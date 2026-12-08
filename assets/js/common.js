@@ -100,7 +100,7 @@
 
   /* 預約表單：課程名稱帶入日期與費用 */
   const dlg = $('#booking'), dlgForm = $('#dlgForm'), done = $('#done');
-  W.mountForm = (form, list, selected) => {
+  W.mountForm = (form, list, selected, workId) => {
     const f = form.elements;
     f.session.innerHTML = list.map(s => `<option value="${s.n}">${esc(s.course.name)}｜${W.shortWhen(s)}</option>`).join('');
     if (selected != null && list.some(s => s.n == selected)) f.session.value = selected;
@@ -128,7 +128,14 @@
       form.querySelectorAll('label[data-open]').forEach(l => { l.hidden = !open; l.querySelector('select').disabled = !open; });
       f.slot.innerHTML = open ? `<option value="">請選擇時段</option>${s.course.slots.map(t => `<option value="${t}">${t}–${MD.toTime(MD.toMin(t) + MD.SLOT)}</option>`).join('')}` : '';
       catBox.hidden = !open; catBox.querySelector('.opts').innerHTML = open ? radios('cat', s.course.menu) : '';
-      showWorks(); update();
+      showWorks();
+      /* 從作品頁進來：整天開放場次先幫忙點好這個作品和它的手作項目 */
+      const ci = open && workId ? s.course.menu.findIndex(m => m.works.some(w => w.id === workId)) : -1;
+      if (ci >= 0) {
+        catBox.querySelector(`[value="${ci}"]`).checked = true; showWorks();
+        workBox.querySelector(`[value="${s.course.menu[ci].works.findIndex(w => w.id === workId)}"]`).checked = true;
+      }
+      update();
     };
     f.session.onchange = fill; f.slot.onchange = update;
     catBox.onchange = () => { showWorks(); update(); }; workBox.onchange = update; fill();

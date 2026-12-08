@@ -6,7 +6,8 @@
     box.innerHTML = `<div class="missing"><h1>找不到這堂課</h1><p>課程可能已經下架。到本月課程看看其他場次吧。</p><a class="btn" href="index.html#calendar">看本月課程</a></div>`;
     return;
   }
-  const p = c.page, list = W.bookable.filter(s => s.id === id);
+  /* 場次＝這堂課自己的場次，加上有勾選這個作品的「整天開放」場次 */
+  const p = c.page, list = W.bookable.filter(s => s.id === id || (s.course.open && s.course.menu.some(m => m.works.some(w => w.id === id))));
   document.title = `${c.name}｜微雨漫作 Wayee Studio`;
   $('#crumb').textContent = c.name;
   const imgs = p.images.slice(0, 5);
@@ -38,7 +39,7 @@
       </section>
     </article>`;
   $$('a[data-link]', box).forEach(a => { if (D.links[a.dataset.link]) a.href = D.links[a.dataset.link]; });
-  if (list.length) W.mountForm($('#pageForm'), list, q.get('s'));
+  if (list.length) W.mountForm($('#pageForm'), list, q.get('s'), id);
 
   const stage = $('#stageImg');
   $$('.thumbs button').forEach(b => b.onclick = () => {
