@@ -147,7 +147,12 @@
       if (!D.api) return finish();
       const btn = form.querySelector('button.btn'); btn.disabled = true;
       fetch(D.api, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ action: 'createBooking', date: s.date, time, course: item.name, courseId: item.id, people: +f.people.value, nick: f.nick.value.trim() || '（未填）' }) })
-        .then(r => r.json()).then(j => { if (!j.ok) throw 0; finish(); })
+        .then(r => r.json()).then(j => {
+          if (!j.ok) throw 0;
+          /* LINE Tag 轉換：預約確實送出成功才記一次（基本程式碼在各頁 <head>） */
+          if (window._lt) window._lt('send', 'cv', { type: 'Conversion' }, ['f967157d-2060-4a28-ae30-4876cce420a3']);
+          finish();
+        })
         .catch(() => W.toast('送出失敗，請再試一次，或直接用 LINE 告訴我們'))
         .finally(() => { btn.disabled = false; });
     };
