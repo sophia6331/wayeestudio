@@ -305,6 +305,8 @@ a.card:hover img{transform:scale(1.05)}
 .line-btn img{width:24px;height:24px}
 .line-btn img+span{display:none}
 .note{margin-top:12px;font-size:.86rem;color:var(--muted)}
+.facts.grid2 .full:has(.dates){grid-template-columns:1fr;gap:4px}
+.text-link{border:0;background:none;padding:0;font:inherit;color:inherit;text-decoration:underline;text-underline-offset:4px;cursor:pointer}
 
 /* 完整照片牆 */
 .wall-intro{padding-bottom:28px}
