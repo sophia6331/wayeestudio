@@ -14,13 +14,20 @@
   /* 電腦版：滑鼠移上去顯示 QR code 與帳號；手機沒有 hover，直接點圖示開 IG（見 team.css） */
   const igHTML = ig => ig ? `<span class="t-ig-wrap"><a class="t-ig" href="${esc(ig.url)}" target="_blank" rel="noopener" aria-label="Instagram @${esc(ig.handle)}（另開視窗）">${IG}</a><span class="ig-pop" aria-hidden="true"><img src="${esc(ig.qr)}" alt="" width="132" height="132"><b>@${esc(ig.handle)}</b></span></span>` : '';
 
+  /* 段落：先跳脫字元，再把 **文字** 換成粗體 */
+  const para = t => `<p>${esc(t).replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')}</p>`;
+
   $('#teamGrid').innerHTML = (D.team || []).map(t => `
     <li class="t-card" data-id="${esc(t.id)}">
-      <div class="t-photo"><img src="${esc(t.photo)}" alt="${esc(t.name)} 老師"${t.pos ? ` style="object-position:${esc(t.pos)}"` : ''} loading="lazy"></div>
-      <h2 class="t-name">${BRUSH}<span>${esc(t.name)}</span><i class="doodle">${DOODLE[t.doodle] || ''}</i></h2>
-      <p class="t-skill">${esc(t.skill)}</p>
-      <p class="t-div" aria-hidden="true">♥</p>
-      <p class="t-text">${t.lines.map(l => `<span>${esc(l)}</span>`).join('')}</p>
-      <div class="t-ig-slot">${igHTML(t.ig)}</div>
+      <div class="t-side">
+        <div class="t-photo"><img src="${esc(t.photo)}" alt="${esc(t.name)} 老師"${t.pos ? ` style="object-position:${esc(t.pos)}"` : ''} loading="lazy"></div>
+        <h2 class="t-name">${BRUSH}<span>${esc(t.name)}</span><i class="doodle">${DOODLE[t.doodle] || ''}</i></h2>
+      </div>
+      <div class="t-body">
+        <p class="t-skill">${esc(t.skill)}</p>
+        <p class="t-div" aria-hidden="true">♥</p>
+        <div class="t-text">${t.paras.map(para).join('')}</div>
+        <div class="t-ig-slot">${igHTML(t.ig)}</div>
+      </div>
     </li>`).join('');
 })();
