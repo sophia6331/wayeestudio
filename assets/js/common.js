@@ -83,7 +83,27 @@
         <small>${D.api ? '' : '這是設計預覽版，資料尚未送出。'}</small>
       </div>
     </dialog>
+    <dialog id="sending" aria-live="assertive">
+      <div data-busy><i class="spinner" aria-hidden="true"></i><p>預約送出中，請稍候…</p></div>
+      <div data-fail hidden>
+        <h2 tabindex="-1"></h2>
+        <p></p>
+        <button type="button" class="btn wide" data-close>返回表單</button>
+        <button type="button" class="text-link" data-link="line">用 LINE 告訴我們</button>
+      </div>
+    </dialog>
     <p id="toast" role="status"></p>`);
+
+  /* 送出中的遮罩與失敗訊息。用 dialog 才能蓋在預約彈窗上面 */
+  const sending = $('#sending'), busy = $('[data-busy]', sending), fail = $('[data-fail]', sending);
+  sending.addEventListener('cancel', e => { if (!busy.hidden) e.preventDefault(); });   // 送出中不讓 Esc 關掉
+  const showBusy = () => { busy.hidden = false; fail.hidden = true; sending.classList.remove('failed'); if (!sending.open) sending.showModal(); };
+  const showFail = (title, text) => {
+    busy.hidden = true; fail.hidden = false; sending.classList.add('failed');
+    $('h2', fail).textContent = title; $('p', fail).textContent = text;
+    if (!sending.open) sending.showModal();
+    $('h2', fail).focus();
+  };
 
   let toastTimer;
   W.toast = msg => { const t = $('#toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove('show'), 2600); };
@@ -146,15 +166,19 @@
       const finish = () => { form.reset(); f.session.value = keep; fill(); W.showDone(); };
       if (!D.api) return finish();
       const btn = form.querySelector('button.btn'); btn.disabled = true;
-      fetch(D.api, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ action: 'createBooking', date: s.date, time, course: item.name, courseId: item.id, people: +f.people.value, nick: f.nick.value.trim() || '（未填）' }) })
+      showBusy();
+      const stop = new AbortController(), timer = setTimeout(() => stop.abort(), 30000);
+      fetch(D.api, { method: 'POST', signal: stop.signal, headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ action: 'createBooking', date: s.date, time, course: item.name, courseId: item.id, people: +f.people.value, nick: f.nick.value.trim() || '（未填）' }) })
         .then(r => r.json()).then(j => {
-          if (!j.ok) throw 0;
+          if (!j.ok) return showFail('預約沒有成功', '資料沒有送進系統，請再試一次，或直接用 LINE 告訴我們。');
+          sending.close();
           /* LINE Tag 轉換：預約確實送出成功才記一次（基本程式碼在各頁 <head>） */
           if (window._lt) window._lt('send', 'cv', { type: 'Conversion' }, ['f967157d-2060-4a28-ae30-4876cce420a3']);
           finish();
         })
-        .catch(() => W.toast('送出失敗，請再試一次，或直接用 LINE 告訴我們'))
-        .finally(() => { btn.disabled = false; });
+        /* 斷線或逾時：後台可能已經收到，不能直接說失敗，避免客人重複預約 */
+        .catch(() => showFail('無法確認是否預約成功', '網路不穩或等候太久。為避免重複預約，請先用 LINE 跟我們確認。'))
+        .finally(() => { clearTimeout(timer); btn.disabled = false; });
     };
   };
   W.openBooking = n => { W.mountForm(dlgForm, W.bookable, n); dlgForm.hidden = false; done.hidden = true; dlg.showModal(); };
@@ -180,7 +204,7 @@
     const st = e.target.closest('[data-step]');
     if (st) { const p = st.closest('form').elements.people; p.value = Math.min(20, Math.max(1, (+p.value || 1) + +st.dataset.step)); return; }
     if (e.target.closest('[data-close]')) return e.target.closest('dialog').close();
-    if (e.target.tagName === 'DIALOG') { const r = e.target.getBoundingClientRect(); if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) e.target.close(); }
+    if (e.target.tagName === 'DIALOG' && e.target !== sending) { const r = e.target.getBoundingClientRect(); if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) e.target.close(); }
   });
 
   /* 直接開啟 #段落 網址時，內容畫完後再定位一次 */
