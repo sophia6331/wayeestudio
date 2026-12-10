@@ -37,7 +37,7 @@
       if (action === 'listBookings') return { ok: true, bookings: db.bookings || demoBookings() };
       if (action === 'getAll') return { ok: true, data: db.data, bookings: db.bookings || demoBookings() };
       if (action === 'save') { db.data[payload.key] = payload.value; demoSave(db); return { ok: true }; }
-      if (action === 'saveBooking') { db.bookings = db.bookings || demoBookings(); const b = payload.booking; if (!b.id) { b.id = M.uid('b'); b.source = 'manual'; b.createdAt = new Date().toISOString(); db.bookings.push(b); } else { const i = db.bookings.findIndex(x => x.id === b.id); if (i >= 0) db.bookings[i] = { ...db.bookings[i], ...b }; } demoSave(db); return { ok: true, id: b.id }; }
+      if (action === 'saveBooking') { db.bookings = db.bookings || demoBookings(); const b = payload.booking; if (!b.id) { b.id = M.uid('b'); b.source = 'manual'; b.createdAt = b.updatedAt = new Date().toISOString(); db.bookings.push(b); } else { b.updatedAt = new Date().toISOString(); const i = db.bookings.findIndex(x => x.id === b.id); if (i >= 0) db.bookings[i] = { ...db.bookings[i], ...b }; } demoSave(db); return { ok: true, id: b.id }; }
       if (action === 'deleteBooking') { db.bookings = (db.bookings || demoBookings()).filter(b => b.id !== payload.id); demoSave(db); return { ok: true }; }
       if (action === 'upload') return { ok: true, path: `data:image/${payload.ext === 'webp' ? 'webp' : 'jpeg'};base64,${payload.data}` };
       return { ok: true };
@@ -205,6 +205,13 @@
     const points = [from, ...list.map(x => x[0]).filter(t => t > from && t < from + M.SLOT)];
     return Math.max(...points.map(p => list.reduce((n, [t, k]) => n + (t <= p && p < t + M.SLOT ? k : 0), 0)));
   }
+  /* 最新修改日：顯示成 2026/12/10 17:34（台北時間） */
+  function fmtStamp(v) {
+    if (!v) return '';
+    const d = new Date(v); if (isNaN(d)) return String(v);
+    const p = n => String(n).padStart(2, '0');
+    return `${d.getFullYear()}/${p(d.getMonth() + 1)}/${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
+  }
   /* 一天內的時段：開課行程＋預約，依「開始時間」分組 */
   function slotsOf(date) {
     const g = {};
@@ -290,8 +297,8 @@
           h('button', { class: 'btn small ghost', onclick: () => bookingDialog({ date: calSel, time: s.time, course: '', people: 1, nick: '', teacher: me(), note: '' }) }, '＋ 這個時段加預約')),
         s.classes.length > 0 && h('p', { class: 'prep' }, '開課行程：', s.classes.map(c => className(c)).join('、')),
         Object.keys(prep).length > 0 && h('p', { class: 'prep' }, '備課：', Object.entries(prep).map(([k, v]) => h('span', {}, h('b', {}, k), ` ${v} 人　`))),
-        s.books.length ? h('div', { class: 'tw' }, h('table', { class: 't' }, h('thead', {}, h('tr', {}, ['項目', '暱稱', '人數', '老師', '來源', '備註', ''].map(x => h('th', {}, x)))),
-          h('tbody', {}, s.books.filter(mine).map(b => h('tr', {}, h('td', {}, b.course), h('td', {}, b.nick), h('td', {}, b.people), h('td', {}, b.teacher || h('span', { class: 'hint' }, '未指定')), h('td', {}, h('span', { class: `badge ${b.source === 'web' ? 'web' : 'man'}` }, b.source === 'web' ? '官網預約' : '老師輸入')), h('td', {}, b.note || ''), h('td', {}, h('button', { class: 'btn small ghost', onclick: () => bookingDialog(b) }, '編輯'))))))) : h('p', { class: 'hint' }, '目前沒有人預約。')));
+        s.books.length ? h('div', { class: 'tw' }, h('table', { class: 't' }, h('thead', {}, h('tr', {}, ['項目', '暱稱', '人數', '老師', '來源', '備註', '最新修改日', ''].map(x => h('th', {}, x)))),
+          h('tbody', {}, s.books.filter(mine).map(b => h('tr', {}, h('td', {}, b.course), h('td', {}, b.nick), h('td', {}, b.people), h('td', {}, b.teacher || h('span', { class: 'hint' }, '未指定')), h('td', {}, h('span', { class: `badge ${b.source === 'web' ? 'web' : 'man'}` }, b.source === 'web' ? '官網預約' : '老師輸入')), h('td', {}, b.note || ''), h('td', { class: 'hint', style: 'white-space:nowrap' }, fmtStamp(b.updatedAt || b.createdAt)), h('td', {}, h('button', { class: 'btn small ghost', onclick: () => bookingDialog(b) }, '編輯'))))))) : h('p', { class: 'hint' }, '目前沒有人預約。')));
     });
   }
 
