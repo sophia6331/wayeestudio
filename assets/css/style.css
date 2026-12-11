@@ -183,6 +183,15 @@ input[readonly]{background:var(--bg);border-color:transparent}
 .stepper button{margin-top:4px;flex:0 0 50px;border:1px solid var(--line);border-radius:10px;background:#fff;font-size:1.3rem}
 .stepper button:hover{border-color:var(--ink)}
 #bookForm .btn{margin-top:10px}
+/* 已額滿（樣式 B：主色角標＋虛線框） */
+.event.full{position:relative;border:1px dashed var(--primary);padding-top:10px}
+.event.full>span{text-decoration:line-through;text-decoration-color:var(--primary)}
+.event .full-tag{position:absolute;top:-8px;right:-3px;padding:1px 7px;border-radius:99px;background:var(--primary);color:var(--on-primary);font-size:.68rem;font-style:normal;line-height:1.5;letter-spacing:.05em}
+.full-note{margin:4px 0 12px;padding:10px 14px;border-radius:10px;background:var(--d);color:var(--ink);font-size:.9rem;line-height:1.7}
+.full-note b{color:var(--primary);font-weight:700}
+.full-note[hidden]{display:none}
+.book-form .btn.is-full{background:transparent;color:var(--primary)}
+.book-form .btn.is-full:hover{background:var(--primary);color:var(--on-primary)}
 #done{text-align:center}
 #done img{margin:-4px auto 6px;width:auto;height:96px}
 #done p{margin-bottom:22px}

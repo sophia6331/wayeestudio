@@ -18,6 +18,12 @@ textarea{min-height:96px;resize:vertical}
 label.f{display:block;margin-bottom:12px;font-size:.85rem;color:var(--muted)}
 label.f>*:not(span.t){margin-top:4px;color:var(--ink)}
 .row{display:flex;gap:12px;flex-wrap:wrap}.row>*{flex:1;min-width:140px}
+.capline{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-top:4px}
+.seg{display:inline-flex;border:1px solid var(--primary);border-radius:99px;overflow:hidden}
+.seg button{border:0;background:none;color:var(--primary);padding:.4em 1.1em;font:inherit;cursor:pointer}
+.seg button[aria-checked=true]{background:var(--primary);color:#fff}
+.capnum{display:flex;align-items:center;gap:6px}
+.capnum input{width:90px}
 .chk{display:flex!important;align-items:center;gap:8px;color:var(--ink)!important;font-size:.95rem!important}
 .hint{font-size:.82rem;color:var(--muted)}
 

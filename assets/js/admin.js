@@ -224,7 +224,10 @@
   }
   const className = s => s.market ? '市集擺攤' : s.open ? (s.title || '手作自由選') : s.course ? ((S.courses.find(c => c.id === s.course) || {}).name || s.course) : (s.title || '手作課');
   const used = sl => sl.books.reduce((n, b) => n + (+b.people || 0), 0);
-  const level = n => n > cap() ? 'full' : n >= cap() * .8 ? 'warn' : '';
+  const capOf = s => M.capOf(s, cap());                                        // 場次名額：手動名額優先，否則教室座位數
+  /* 時段名額：看這個時段的開課行程（固定場次優先，再看整天開放）；沒有開課行程就用教室座位數 */
+  const slotCap = sl => { const c = sl.classes.filter(x => !x.market), f = c.filter(x => !x.open); return (f.length ? f : c).length ? Math.max(...(f.length ? f : c).map(capOf)) : cap(); };
+  const level = (n, c = cap()) => n >= c ? 'full' : n >= c * .8 ? 'warn' : '';   // 達到名額＝額滿（前台停止預約；後台仍可加人）
 
   const cats = () => M.catList(S.tagGroups);
   const itemsOf = s => M.items(s, Object.fromEntries(S.courses.map(c => [c.id, c])), S.crafts, cats());
@@ -274,7 +277,8 @@
         /* 課名：優先顯示這個時段的開課行程（和「每月課表」一樣）；整天開放的時段沒有固定課，改顯示大家預約的項目 */
         const fixed = sl.classes.filter(c => !c.open).map(className), booked = sl.books.map(b => b.course).filter(Boolean);
         const names = mk ? [] : [...new Set(fixed.length ? fixed : booked)];
-        cell.append(h('span', { class: `chip two ${mk ? 'mkt' : n === 0 ? 'zero' : level(n)}` }, h('span', { class: 'r' }, h('span', {}, `${sl.time || '時間未定'}`), h('b', {}, mk ? '市集' : `${n}/${cap()}`)), names.length ? h('span', { class: 'nm' }, names.join('、')) : null));
+        const c = slotCap(sl);
+        cell.append(h('span', { class: `chip two ${mk ? 'mkt' : n === 0 ? 'zero' : level(n, c)}` }, h('span', { class: 'r' }, h('span', {}, `${sl.time || '時間未定'}`), h('b', {}, mk ? '市集' : `${n}/${c}`)), names.length ? h('span', { class: 'nm' }, names.join('、')) : null));
       });
       grid.append(cell);
     }
@@ -288,12 +292,12 @@
     opens.forEach(o => box.append(h('p', { class: 'prep' }, `整天開放 ${o.time}–${o.end}：${className(o)}（每次 1.5 小時，座位以重疊時段計算）`)));
     if (!sl.length) box.append(h('p', { class: 'hint' }, opens.length ? '目前沒有人預約。要加預約請按右上角「新增預約」。' : '這天沒有開課行程，也沒有預約。要加預約請按右上角「新增預約」。'));
     sl.forEach(s => {
-      const n = s.peak ?? used(s), lv = level(n);
+      const n = s.peak ?? used(s), c = slotCap(s), lv = level(n, c);
       const mine = b => !calTeacher || (calTeacher === '-' ? !b.teacher : b.teacher === calTeacher);
       const prep = {}; s.books.forEach(b => prep[b.course] = (prep[b.course] || 0) + (+b.people || 0));
       box.append(h('section', { class: 'slot' },
-        h('header', {}, h('h3', {}, s.time || '時間未定'), h('span', {}, s.peak === undefined ? `已有 ${n} ／ ${cap()} 人` : `此時間開始 ${used(s)} 人；1.5 小時內最多同時 ${n} ／ ${cap()} 人`), h('div', { class: `bar ${lv}` }, h('i', { style: `width:${Math.min(100, n / cap() * 100)}%` })),
-          lv === 'full' && h('span', { class: 'badge', style: 'background:#F7DCDC;color:#a33' }, n > cap() ? `超過座位 ${n - cap()} 人` : '座位已滿'),
+        h('header', {}, h('h3', {}, s.time || '時間未定'), h('span', {}, s.peak === undefined ? `已有 ${n} ／ ${c} 人` : `此時間開始 ${used(s)} 人；1.5 小時內最多同時 ${n} ／ ${c} 人`), h('div', { class: `bar ${lv}` }, h('i', { style: `width:${Math.min(100, n / c * 100)}%` })),
+          lv === 'full' && h('span', { class: 'badge', style: 'background:#F7DCDC;color:#a33' }, n > c ? `超過名額 ${n - c} 人` : '名額已滿'),
           h('button', { class: 'btn small ghost', onclick: () => bookingDialog({ date: calSel, time: s.time, course: '', people: 1, nick: '', teacher: me(), note: '' }) }, '＋ 這個時段加預約')),
         s.classes.length > 0 && h('p', { class: 'prep' }, '開課行程：', s.classes.map(c => className(c)).join('、')),
         Object.keys(prep).length > 0 && h('p', { class: 'prep' }, '備課：', Object.entries(prep).map(([k, v]) => h('span', {}, h('b', {}, k), ` ${v} 人　`))),
@@ -447,7 +451,7 @@
   function sessionDialog(s, date) {
     const isNew = !s, before = s ? clone(s) : null;
     const d = s ? clone(s) : { id: M.uid('s'), date, time: '10:00', course: S.courses[0] ? S.courses[0].id : '', hot: false };
-    let kind = kindOf(d);
+    let kind = kindOf(d), capMode = +d.cap > 0 ? 'manual' : 'normal';
     d.items = d.items || [];
     d.cats = d.cats || [];
     if (d.open) d.items = d.items.map(it => ({ ...it, cat: it.cat !== undefined ? it.cat : (itemsOf({ items: [it] })[0] || { cat: '' }).cat }));
@@ -480,13 +484,26 @@
           picked.length ? h('div', { class: 'works' }, h('span', { class: 'hint' }, '已選作品：官網點到右邊的手作項目時，才會展開這個作品'),
             picked.map(it => h('div', {}, h('span', {}, workName(it)), catSelect(it.cat, v => it.cat = v), h('button', { class: 'btn small danger', type: 'button', onclick: () => { d.items.splice(d.items.indexOf(it), 1); draw(); } }, '移除')))) : null);
       }
-      if (kind !== 'market') parts.push(h('label', { class: 'f chk' }, h('input', { type: 'checkbox', checked: d.hot, onchange: e => d.hot = e.target.checked }), '熱門（月曆上標色）'));
+      if (kind !== 'market') {
+        /* 名額：一般名額＝用「設定」的教室座位數；手動名額＝這堂課自己的人數（可以比座位數多） */
+        const seg = (v, t) => h('button', { type: 'button', role: 'radio', 'aria-checked': String(capMode === v), onclick: () => { capMode = v; draw(); if (v === 'manual') body.querySelector('[data-cap]')?.focus(); } }, t);
+        parts.push(h('div', { class: 'f' }, h('span', { class: 't' }, '名額'),
+          h('div', { class: 'capline' }, h('div', { class: 'seg', role: 'radiogroup', 'aria-label': '名額' }, seg('normal', '一般名額'), seg('manual', '手動名額')),
+            capMode === 'manual' ? h('label', { class: 'capnum' }, h('input', { type: 'number', min: 1, max: 99, step: 1, inputmode: 'numeric', 'data-cap': '', 'aria-label': '這堂課的名額人數', value: d.cap ?? '', oninput: e => d.cap = e.target.value }), '人')
+              : h('span', { class: 'hint' }, `依設定的教室座位數：${cap()} 人`))));
+        parts.push(h('label', { class: 'f chk' }, h('input', { type: 'checkbox', checked: d.hot, onchange: e => d.hot = e.target.checked }), '熱門（月曆上標色）'));
+      }
       body.replaceChildren(...parts.filter(Boolean));
     }
     async function done() {
       if (!d.date) return toast('請選日期');
       const o = { id: d.id, date: d.date, time: d.time || '', hot: !!d.hot };
       if (kind === 'market') Object.assign(o, { market: true, title: '市集擺攤', hot: false });
+      else if (capMode === 'manual') {
+        const n = Math.round(+d.cap);
+        if (!(n >= 1 && n <= 99)) return toast('手動名額請填 1～99 的人數');
+        o.cap = n;
+      }
       if (kind === 'link') { if (!d.course) return toast('請選主題課程'); o.course = d.course; }
       if (kind === 'free') { if (!(d.title || '').trim()) return toast('請填課程名稱'); Object.assign(o, { title: d.title.trim(), fee: feeVal(d.fee) }); }
       if (kind === 'open') {
@@ -531,7 +548,7 @@
       all.filter(s => s.date === key).sort((a, b) => (a.time || '').localeCompare(b.time || '')).forEach(s => {
         const booked = bookingsOf(s).reduce((t, x) => t + (+x.b.people || 0), 0);
         cell.append(watch(h('button', { type: 'button', class: `ses ${kindOf(s)}${s.hot ? ' hot' : ''}`, onclick: e => { e.stopPropagation(); sessionDialog(s); } },
-          h('time', {}, timeText(s)), h('span', {}, className(s)), booked ? h('small', {}, `已預約 ${booked} 人`) : null), 'schedule', s));
+          h('time', {}, timeText(s)), h('span', {}, className(s)), s.market ? null : h('small', {}, booked ? `已預約 ${booked}／${capOf(s)} 人` : `名額 ${capOf(s)} 人`, +s.cap > 0 ? '（手動）' : '')), 'schedule', s));
       });
       grid.append(cell);
     }

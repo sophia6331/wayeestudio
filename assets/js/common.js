@@ -18,13 +18,21 @@
   W.sessions = D.schedule.map((o, n) => {
     if (o.open) {   // 整天開放：預約時自選時段與項目
       const course = { name: o.title || '手作自由選', fee: '依項目而定', open: true, menu: MD.menu(o, D.courses, D.crafts, MD.catList(D.tagGroups)), slots: MD.slots(o), end: o.end };
-      return { n, id: '', date: o.date, time: o.time || '', hot: o.hot, course, past: o.date < W.todayKey };
+      return { n, id: '', date: o.date, time: o.time || '', hot: o.hot, cap: o.cap, course, past: o.date < W.todayKey };
     }
     const t = o.course && D.courses[o.course], shown = t && t.published !== false;
     const course = o.market ? null : t ? { name: t.name, fee: t.fee, page: shown ? t.page : undefined } : { name: o.title || '手作課', fee: o.fee || 0 };
-    return { n, id: o.course || '', date: o.date, time: o.time || '', hot: o.hot, course, past: o.date < W.todayKey };
+    return { n, id: o.course || '', date: o.date, time: o.time || '', hot: o.hot, cap: o.cap, course, past: o.date < W.todayKey };
   });
   W.bookable = W.sessions.filter(s => s.course && !s.past && (!s.course.open || (s.course.slots.length && s.course.menu.length))).sort((a, b) => (a.date + a.time).localeCompare(b.date + b.time));
+  /* 座位：已預約人數達到這個場次的名額（每月課表的手動名額，沒設就用「設定」的教室座位數）→ 前台顯示已額滿、不能預約（後台老師仍可手動加人） */
+  W.cap = +(D.settings && D.settings.capacity) || 10;
+  W.booked = D.booked || {};
+  const hasOpen = date => D.schedule.some(o => o.open && o.date === date);
+  W.left = (s, time) => MD.capOf(s, W.cap) - MD.load(W.booked[s.date], time === undefined ? s.time : time, hasOpen(s.date));
+  W.refreshFull = () => W.sessions.forEach(s => s.full = !!s.course && !s.past && (s.course.open ? !s.course.slots.some(t => W.left(s, t) > 0) : W.left(s) <= 0));
+  W.refreshFull();
+  W.fullText = s => s.full ? '（已額滿）' : '';
   W.timeText = s => s.course && s.course.open ? `${s.time}–${s.course.end}` : s.time;
   W.whenText = s => `${s.date.replace(/-/g, '/')}（${WEEK[new Date(s.date + 'T00:00').getDay()]}）${W.timeText(s) || '時間另行通知'}`;
   W.shortWhen = s => `${+s.date.slice(5, 7)}/${+s.date.slice(8)}（${WEEK[new Date(s.date + 'T00:00').getDay()]}）${W.timeText(s)}`;
@@ -69,6 +77,7 @@
       <label>費用（每人）<input name="fee" readonly tabindex="-1"></label>
       <label>人數<span class="stepper"><button type="button" data-step="-1" aria-label="減少人數">−</button><input name="people" type="number" min="1" max="20" value="1" required inputmode="numeric"><button type="button" data-step="1" aria-label="增加人數">＋</button></span></label>
       <label>LINE 暱稱（選填）<input name="nick" maxlength="40" autocomplete="nickname" placeholder="讓我們認得你"></label>
+      <p class="full-note" hidden><b>已額滿</b>　想候補或詢問能否加位，請<button type="button" class="text-link" data-link="line">用 LINE 告訴我們</button>。</p>
       <button class="btn wide">送出預約</button>
     </form>`;
   document.body.insertAdjacentHTML('beforeend', `
@@ -122,7 +131,7 @@
   const dlg = $('#booking'), dlgForm = $('#dlgForm'), done = $('#done');
   W.mountForm = (form, list, selected, workId) => {
     const f = form.elements;
-    f.session.innerHTML = list.map(s => `<option value="${s.n}">${esc(s.course.name)}｜${W.shortWhen(s)}</option>`).join('');
+    f.session.innerHTML = list.map(s => `<option value="${s.n}">${esc(s.course.name)}｜${W.shortWhen(s)}${W.fullText(s)}</option>`).join('');
     if (selected != null && list.some(s => s.n == selected)) f.session.value = selected;
     const price = v => W.money(v);
     const catBox = form.querySelector('[data-cats]'), workBox = form.querySelector('[data-works]');
@@ -138,6 +147,17 @@
       f.when.value = slot ? W.whenText({ date: s.date, time: `${slot}–${MD.toTime(MD.toMin(slot) + MD.SLOT)}` }) : W.whenText(s);
       f.fee.value = !s.course.open ? price(s.course.fee) : work ? price(work.fee) : cat && !cat.works.length ? '依作品而定' : '依項目而定';
     };
+    /* 額滿狀態：課程選單、時段選單加註「已額滿」；選到額滿場次時，送出按鈕改成「已額滿・LINE 詢問候補」（按了開 LINE，不會送出預約） */
+    const btn = form.querySelector('button.btn'), note = form.querySelector('.full-note');
+    const slotLabel = (s, t) => `${t}–${MD.toTime(MD.toMin(t) + MD.SLOT)}${W.left(s, t) > 0 ? '' : '（已額滿）'}`;
+    const state = () => {
+      const s = W.sessions[f.session.value]; if (!s) return;
+      [...f.session.options].forEach(o => { const x = W.sessions[o.value]; o.textContent = `${x.course.name}｜${W.shortWhen(x)}${W.fullText(x)}`; });
+      if (s.course.open) [...f.slot.options].forEach(o => { if (!o.value) return; o.disabled = W.left(s, o.value) <= 0; o.textContent = slotLabel(s, o.value); if (o.disabled && o.selected) f.slot.value = ''; });
+      btn.type = s.full ? 'button' : 'submit'; btn.classList.toggle('is-full', !!s.full); note.hidden = !s.full;
+      if (s.full) btn.dataset.link = 'line'; else delete btn.dataset.link;
+      btn.textContent = s.full ? '已額滿・LINE 詢問候補' : '送出預約';
+    };
     const showWorks = () => {
       const { cat } = picked(), list = cat ? cat.works : [];
       workBox.hidden = !list.length; workBox.querySelector('.opts').innerHTML = radios('work', list);
@@ -146,7 +166,7 @@
       const s = W.sessions[f.session.value]; if (!s) return;
       const open = !!s.course.open;
       form.querySelectorAll('label[data-open]').forEach(l => { l.hidden = !open; l.querySelector('select').disabled = !open; });
-      f.slot.innerHTML = open ? `<option value="">請選擇時段</option>${s.course.slots.map(t => `<option value="${t}">${t}–${MD.toTime(MD.toMin(t) + MD.SLOT)}</option>`).join('')}` : '';
+      f.slot.innerHTML = open ? `<option value="">請選擇時段</option>${s.course.slots.map(t => `<option value="${t}"${W.left(s, t) > 0 ? '' : ' disabled'}>${slotLabel(s, t)}</option>`).join('')}` : '';
       catBox.hidden = !open; catBox.querySelector('.opts').innerHTML = open ? radios('cat', s.course.menu) : '';
       showWorks();
       /* 從作品頁進來：整天開放場次先幫忙點好這個作品和它的手作項目 */
@@ -155,7 +175,7 @@
         catBox.querySelector(`[value="${ci}"]`).checked = true; showWorks();
         workBox.querySelector(`[value="${s.course.menu[ci].works.findIndex(w => w.id === workId)}"]`).checked = true;
       }
-      update();
+      update(); state();
     };
     f.session.onchange = fill; f.slot.onchange = update;
     catBox.onchange = () => { showWorks(); update(); }; workBox.onchange = update; fill();
@@ -164,21 +184,30 @@
       const s = W.sessions[f.session.value], keep = f.session.value;
       const { cat, work } = picked(), item = s.course.open ? work || { name: cat.name, id: '' } : { name: s.course.name, id: s.id }, time = s.course.open ? f.slot.value : s.time;
       const finish = () => { form.reset(); f.session.value = keep; fill(); W.showDone(); };
+      /* 送出前先用目前的座位資料擋一次（最後還是以後台 Google Sheet 為準） */
+      const left = W.left(s, time), noSeat = n => n > 0 ? `這個時段目前只剩 ${n} 個座位，請調整人數或換個時段。` : '這個時段剛剛額滿了，請換個時段，或用 LINE 詢問能否加位。';
+      if (s.full || +f.people.value > left) { state(); return showFail(left > 0 ? '座位不夠了' : '這個時段已額滿', noSeat(left)); }
       if (!D.api) return finish();
-      const btn = form.querySelector('button.btn'); btn.disabled = true;
+      btn.disabled = true;
       showBusy();
       const stop = new AbortController(), timer = setTimeout(() => stop.abort(), 30000);
       fetch(D.api, { method: 'POST', signal: stop.signal, headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ action: 'createBooking', date: s.date, time, course: item.name, courseId: item.id, people: +f.people.value, nick: f.nick.value.trim() || '（未填）' }) })
         .then(r => r.json()).then(j => {
+          if (!j.ok && j.error === 'full') {   // 剛好被別人訂走：更新座位資料，畫面改成最新狀態
+            if (j.booked) W.booked = j.booked;
+            W.refreshFull();
+            return showFail(j.left > 0 ? '座位不夠了' : '這個時段已額滿', noSeat(j.left || 0));
+          }
           if (!j.ok) return showFail('預約沒有成功', '資料沒有送進系統，請再試一次，或直接用 LINE 告訴我們。');
           sending.close();
+          (W.booked[s.date] = W.booked[s.date] || []).push([time || '', +f.people.value]); W.refreshFull();   // 這台裝置馬上反映剛訂走的座位
           /* LINE Tag 轉換：預約確實送出成功才記一次（基本程式碼在各頁 <head>） */
           if (window._lt) window._lt('send', 'cv', { type: 'Conversion' }, ['f967157d-2060-4a28-ae30-4876cce420a3']);
           finish();
         })
         /* 斷線或逾時：後台可能已經收到，不能直接說失敗，避免客人重複預約 */
         .catch(() => showFail('無法確認是否預約成功', '網路不穩或等候太久。為避免重複預約，請先用 LINE 跟我們確認。'))
-        .finally(() => { clearTimeout(timer); btn.disabled = false; });
+        .finally(() => { clearTimeout(timer); btn.disabled = false; state(); });
     };
   };
   W.openBooking = n => { W.mountForm(dlgForm, W.bookable, n); dlgForm.hidden = false; done.hidden = true; dlg.showModal(); };

@@ -13,6 +13,14 @@
   const toTime = n => `${String(Math.floor(n / 60)).padStart(2, '0')}:${String(n % 60).padStart(2, '0')}`;
   const slots = o => { const a = []; if (o.time && o.end) for (let t = toMin(o.time); t + SLOT <= Math.min(toMin(o.end), 1440 - 1); t += STEP) a.push(toTime(t)); return a; };
   const inOpen = (o, t) => !!t && t >= o.time && t < o.end;
+  /* 座位：list＝這天的 [[開始時間, 人數], ...]。當天有整天開放 → 每筆佔 1.5 小時，取最多同時人數；否則只算同一開始時間（和 Code.gs 同算法） */
+  const load = (list, time, overlap) => {
+    list = list || [];
+    if (!overlap || !time) return list.reduce((n, [t, k]) => n + ((t || '') === (time || '') ? +k || 0 : 0), 0);
+    const from = toMin(time), xs = list.filter(x => x[0]).map(([t, k]) => [toMin(t), +k || 0]);
+    const points = [from, ...xs.map(x => x[0]).filter(t => t > from && t < from + SLOT)];
+    return Math.max(...points.map(p => xs.reduce((n, [t, k]) => n + (t <= p && p < t + SLOT ? k : 0), 0)));
+  };
   /* 手作項目清單：照片牆標籤裡的「手作項目」群組 */
   const catList = groups => ((groups || []).find(g => g.name === '手作項目') || (groups || [])[0] || { tags: [] }).tags;
   /* 沒指定分類的作品：依作品的標籤或名稱猜一個 */
@@ -32,8 +40,15 @@
     const other = works.filter(w => !w.cat);
     return other.length ? [...list, { name: '其他', works: other }] : list;
   };
+  /* 場次名額：每月課表設「手動名額」就用它（可以比教室座位數多）；沒設就用「設定」的教室座位數 */
+  const capOf = (o, def) => (o && +o.cap > 0 ? +o.cap : +def || 10);
+  /* 某天某開始時間屬於哪個場次：同時間的固定場次優先，其次是涵蓋這個時間的整天開放 */
+  const sessionAt = (schedule, date, time) => {
+    const day = (schedule || []).filter(o => o && o.date === date && !o.market);
+    return day.find(o => !o.open && (o.time || '') === (time || '')) || day.find(o => o.open && inOpen(o, time)) || null;
+  };
   const M = window.WAYEE_MODEL = {
-    KEYS, uid, SLOT, STEP, toMin, toTime, slots, inOpen, catList, guessCat, items, menu,
+    KEYS, uid, SLOT, STEP, toMin, toTime, slots, inOpen, load, capOf, sessionAt, catList, guessCat, items, menu,
     /* 後台儲存過的集合，會蓋掉 content.js 裡的範例；沒存過的集合沿用範例 */
     merge(D, remote) {
       if (remote) KEYS.forEach(k => { if (remote[k] !== undefined && remote[k] !== null) D[k] = remote[k]; });

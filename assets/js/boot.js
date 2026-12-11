@@ -16,6 +16,7 @@
       catch { try { remote = JSON.parse(localStorage.getItem('wayee-cache')); } catch { } }
     }
     M.merge(D, remote);
+    D.booked = (remote && remote.booked) || {};   // 各時段已預約人數，判斷「已額滿」用
     for (const src of run) await load(src);
     /* 內頁的「回首頁」連結，依目前色系導向 index.html 或 index_original.html */
     const home = (window.WAYEE || {}).home;

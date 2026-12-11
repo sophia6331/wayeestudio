@@ -31,7 +31,7 @@
           <div><dt>對象</dt><dd>${esc(c.audience)}</dd></div>
           <div><dt>名額</dt><dd>${esc(seats)}</dd></div>
           <div class="full"><dt>費用</dt><dd>${esc(c.fee)}</dd></div>
-          ${list.length ? `<div class="full"><dt>日期與時間</dt><dd><ul class="dates">${list.map(s => `<li>${W.whenText(s)}</li>`).join('')}</ul></dd></div>` : ''}
+          ${list.length ? `<div class="full"><dt>日期與時間</dt><dd><ul class="dates">${list.map(s => `<li>${W.whenText(s)}${W.fullText(s)}</li>`).join('')}</ul></dd></div>` : ''}
         </dl>
         ${list.length ? `<a class="btn" href="#book">預約這堂課</a>
         <p class="note">想約其他日期？<button type="button" class="text-link" data-link="line">用 LINE 告訴我們</button></p>` : `<button class="btn line-btn" data-link="line">${W.icon('line', '')}LINE 帳號預約</button>

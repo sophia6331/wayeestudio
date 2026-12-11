@@ -42,7 +42,7 @@
   const eventHTML = s => {
     if (!s.course) return `<div class="event market${s.past ? ' past' : ''}">市集擺攤</div>`;
     const time = s.time ? `<time>${W.timeText(s)}</time>` : '';
-    return `<button type="button" class="event${s.hot ? ' hot' : ''}${s.past ? ' past' : ''}" data-session="${s.n}"${s.past ? ' aria-disabled="true"' : ''}>${time}<span>${esc(s.course.name)}</span></button>`;
+    return `<button type="button" class="event${s.hot ? ' hot' : ''}${s.past ? ' past' : ''}${s.full ? ' full' : ''}" data-session="${s.n}"${s.past ? ' aria-disabled="true"' : ''}>${time}<span>${esc(s.course.name)}</span>${s.full ? '<em class="full-tag">額滿</em><span class="sr">（已額滿）</span>' : ''}</button>`;
   };
   function draw() {
     const y = Math.floor(month / 12), m = month % 12, lead = new Date(y, m, 1).getDay(), days = new Date(y, m + 1, 0).getDate();
