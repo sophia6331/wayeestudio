@@ -17,13 +17,14 @@
   const MD = window.WAYEE_MODEL;
   W.sessions = D.schedule.map((o, n) => {
     if (o.open) {   // 整天開放：預約時自選時段與項目
-      const course = { name: o.title || '手作自由選', fee: '依項目而定', open: true, menu: MD.menu(o, D.courses, D.crafts, MD.catList(D.tagGroups)), slots: MD.slots(o), end: o.end };
+      const course = { name: o.title || '手作自由選', fee: '依項目而定', open: true, menu: MD.menu(o, D.works, MD.catList(D.tagGroups)), slots: MD.slots(o), end: o.end };
       return { n, id: '', date: o.date, time: o.time || '', hot: o.hot, cap: o.cap, course, past: o.date < W.todayKey };
     }
-    const t = o.course && D.courses[o.course], shown = t && t.published !== false;
-    const course = o.market ? null : t ? { name: t.name, fee: t.fee, page: shown ? t.page : undefined } : { name: o.title || '手作課', fee: o.fee || 0 };
+    const t = o.course && D.works.find(w => w.id === o.course), shown = t && t.published !== false;
+    const course = o.market ? null : t ? { name: t.name, fee: t.fee, page: shown || undefined } : { name: o.title || '手作課', fee: o.fee || 0 };
     return { n, id: o.course || '', date: o.date, time: o.time || '', hot: o.hot, cap: o.cap, course, past: o.date < W.todayKey };
   });
+  W.workOf = id => D.works.find(w => w.id === id);
   W.bookable = W.sessions.filter(s => s.course && !s.past && (!s.course.open || (s.course.slots.length && s.course.menu.length))).sort((a, b) => (a.date + a.time).localeCompare(b.date + b.time));
   /* 座位：已預約人數達到這個場次的名額（每月課表的手動名額，沒設就用「設定」的教室座位數）→ 前台顯示已額滿、不能預約（後台老師仍可手動加人） */
   W.cap = +(D.settings && D.settings.capacity) || 10;
@@ -129,13 +130,16 @@
 
   /* 預約表單：課程名稱帶入日期與費用 */
   const dlg = $('#booking'), dlgForm = $('#dlgForm'), done = $('#done');
-  W.mountForm = (form, list, selected, workId) => {
+  /* opts.work：作品頁沒有指定場次時，客人是來預約「這個作品」，但場次是同手作項目的其他時段；opts.label：選單文字 */
+  W.mountForm = (form, list, selected, workId, opts = {}) => {
     const f = form.elements;
-    f.session.innerHTML = list.map(s => `<option value="${s.n}">${esc(s.course.name)}｜${W.shortWhen(s)}${W.fullText(s)}</option>`).join('');
+    const labelOf = s => (opts.label ? opts.label(s) : `${s.course.name}｜${W.shortWhen(s)}`) + W.fullText(s);
+    const own = s => opts.work && !s.course.open && s.id !== opts.work.id;   // 同時段開的是別的作品
+    f.session.innerHTML = list.map(s => `<option value="${s.n}">${esc(labelOf(s))}</option>`).join('');
     if (selected != null && list.some(s => s.n == selected)) f.session.value = selected;
     const price = v => W.money(v);
     const catBox = form.querySelector('[data-cats]'), workBox = form.querySelector('[data-works]');
-    const radios = (name, list) => list.map((x, i) => `<label><input type="radio" name="${name}" value="${i}" required><span>${esc(x.name)}</span></label>`).join('');
+    const radios = (name, list, req = true) => list.map((x, i) => `<label><input type="radio" name="${name}" value="${i}"${req ? ' required' : ''}><span>${esc(x.name)}</span></label>`).join('');
     const picked = () => {   // 目前點選的手作項目與作品
       const c = (W.sessions[f.session.value] || {}).course, on = n => form.querySelector(`[name=${n}]:checked`);
       const cat = c && c.open && on('cat') ? c.menu[on('cat').value] : null;
@@ -145,14 +149,14 @@
       const s = W.sessions[f.session.value]; if (!s) return;
       const slot = s.course.open && f.slot.value, { cat, work } = picked();
       f.when.value = slot ? W.whenText({ date: s.date, time: `${slot}–${MD.toTime(MD.toMin(slot) + MD.SLOT)}` }) : W.whenText(s);
-      f.fee.value = !s.course.open ? price(s.course.fee) : work ? price(work.fee) : cat && !cat.works.length ? '依作品而定' : '依項目而定';
+      f.fee.value = !s.course.open ? price(own(s) ? opts.work.fee : s.course.fee) : work ? price(work.fee) : cat && opts.work && cat.name === opts.work.cat ? price(opts.work.fee) : cat && !cat.works.length ? '依作品而定' : '依項目而定';
     };
     /* 額滿狀態：課程選單、時段選單加註「已額滿」；選到額滿場次時，送出按鈕改成「已額滿・LINE 詢問候補」（按了開 LINE，不會送出預約） */
     const btn = form.querySelector('button.btn'), note = form.querySelector('.full-note');
     const slotLabel = (s, t) => `${t}–${MD.toTime(MD.toMin(t) + MD.SLOT)}${W.left(s, t) > 0 ? '' : '（已額滿）'}`;
     const state = () => {
       const s = W.sessions[f.session.value]; if (!s) return;
-      [...f.session.options].forEach(o => { const x = W.sessions[o.value]; o.textContent = `${x.course.name}｜${W.shortWhen(x)}${W.fullText(x)}`; });
+      [...f.session.options].forEach(o => { const x = W.sessions[o.value]; o.textContent = labelOf(x); });
       if (s.course.open) [...f.slot.options].forEach(o => { if (!o.value) return; o.disabled = W.left(s, o.value) <= 0; o.textContent = slotLabel(s, o.value); if (o.disabled && o.selected) f.slot.value = ''; });
       btn.type = s.full ? 'button' : 'submit'; btn.classList.toggle('is-full', !!s.full); note.hidden = !s.full;
       if (s.full) btn.dataset.link = 'line'; else delete btn.dataset.link;
@@ -160,7 +164,7 @@
     };
     const showWorks = () => {
       const { cat } = picked(), list = cat ? cat.works : [];
-      workBox.hidden = !list.length; workBox.querySelector('.opts').innerHTML = radios('work', list);
+      workBox.hidden = !list.length; workBox.querySelector('.opts').innerHTML = radios('work', list, !opts.work);
     };
     const fill = () => {
       const s = W.sessions[f.session.value]; if (!s) return;
@@ -170,10 +174,11 @@
       catBox.hidden = !open; catBox.querySelector('.opts').innerHTML = open ? radios('cat', s.course.menu) : '';
       showWorks();
       /* 從作品頁進來：整天開放場次先幫忙點好這個作品和它的手作項目 */
-      const ci = open && workId ? s.course.menu.findIndex(m => m.works.some(w => w.id === workId)) : -1;
+      const mi = open && workId ? s.course.menu.findIndex(m => m.works.some(w => w.id === workId)) : -1;
+      const ci = mi >= 0 ? mi : open && opts.work ? s.course.menu.findIndex(m => m.name === opts.work.cat) : -1;   // 沒指定這個作品 → 至少先點好同一個手作項目
       if (ci >= 0) {
         catBox.querySelector(`[value="${ci}"]`).checked = true; showWorks();
-        workBox.querySelector(`[value="${s.course.menu[ci].works.findIndex(w => w.id === workId)}"]`).checked = true;
+        if (mi >= 0) workBox.querySelector(`[value="${s.course.menu[ci].works.findIndex(w => w.id === workId)}"]`).checked = true;
       }
       update(); state();
     };
@@ -182,7 +187,8 @@
     form.onsubmit = e => {
       e.preventDefault();
       const s = W.sessions[f.session.value], keep = f.session.value;
-      const { cat, work } = picked(), item = s.course.open ? work || { name: cat.name, id: '' } : { name: s.course.name, id: s.id }, time = s.course.open ? f.slot.value : s.time;
+      const { cat, work } = picked(), pw = opts.work;
+      const item = s.course.open ? work || (pw && cat.name === pw.cat ? { name: pw.name, id: pw.id } : { name: cat.name, id: '' }) : own(s) ? { name: pw.name, id: pw.id } : { name: s.course.name, id: s.id }, time = s.course.open ? f.slot.value : s.time;
       const finish = () => { form.reset(); f.session.value = keep; fill(); W.showDone(); };
       /* 送出前先用目前的座位資料擋一次（最後還是以後台 Google Sheet 為準） */
       const left = W.left(s, time), noSeat = n => n > 0 ? `這個時段目前只剩 ${n} 個座位，請調整人數或換個時段。` : '這個時段剛剛額滿了，請換個時段，或用 LINE 詢問能否加位。';

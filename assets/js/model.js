@@ -1,6 +1,6 @@
 /* 前台與後台共用的資料整理：把 content.js（或 Google Sheet 回傳）整理成同一種格式 */
 (() => {
-  const KEYS = ['hero', 'courses', 'schedule', 'crafts', 'photos', 'tagGroups', 'settings'];
+  const KEYS = ['hero', 'courses', 'schedule', 'crafts', 'works', 'photos', 'tagGroups', 'settings'];
   const uid = p => `${p}${Math.random().toString(36).slice(2, 8)}`;
   const OLD_IMG = /(public\/images\/(?:首頁_核心手作課程\/(?:扭扭棒|石膏彩繪|黏土手作|鉤針編織|肌理畫|曼陀羅點點畫|羊毛氈)|首頁_許願課程\/(?:動物湯圓吊飾球|聖誕襪掛飾|石膏擺設彩繪盤)|首頁_關於微雨\/about))\.(?:png|jpg)/g;
   const toWebp = o => Object.keys(o).forEach(k => {
@@ -25,15 +25,15 @@
   const catList = groups => ((groups || []).find(g => g.name === '手作項目') || (groups || [])[0] || { tags: [] }).tags;
   /* 沒指定分類的作品：依作品的標籤或名稱猜一個 */
   const guessCat = (name, tags, cats) => cats.find(c => (tags || []).includes(c)) || cats.find(c => (tags || []).some(t => c.includes(t) || t.includes(c)) || String(name).includes(c)) || '';
-  /* 開放日的可選作品 → { name, fee, id, cat }；courses 是 { 代號: 課程 } */
-  const items = (o, courses, crafts, cats = []) => (o.items || []).map(it => {
-    const w = it.type === 'course' ? courses[it.id] : it.type === 'craft' ? crafts.find(x => x.id === it.id) : it;
+  /* 開放日的可選作品 → { name, fee, id, cat }；works 是作品說明清單（舊資料的 course／craft 類型也認得） */
+  const items = (o, works, cats = []) => (o.items || []).map(it => {
+    const w = it.type ? (works || []).find(x => x.id === it.id) : it;
     if (!w) return null;
-    return { name: w.name, fee: w.fee, id: it.type ? it.id : '', cat: it.cat !== undefined ? it.cat : guessCat(w.name, (w.page && w.page.tags) || w.tags, cats) };
+    return { name: w.name, fee: w.fee, id: it.type ? it.id : '', cat: it.cat !== undefined ? it.cat : (w.cat || guessCat(w.name, w.tags, cats)) };
   }).filter(Boolean);
   /* 官網的兩層選單：手作項目 → 作品（直接勾選的項目可以沒有作品） */
-  const menu = (o, courses, crafts, cats = []) => {
-    const works = items(o, courses, crafts, cats);
+  const menu = (o, allWorks, cats = []) => {
+    const works = items(o, allWorks, cats);
     const names = [...new Set([...(o.cats || []), ...works.map(w => w.cat).filter(Boolean)])];
     const rank = n => { const i = cats.indexOf(n); return i < 0 ? cats.length : i; };
     const list = names.sort((a, b) => rank(a) - rank(b)).map(name => ({ name, works: works.filter(w => w.cat === name) }));
@@ -50,6 +50,13 @@
   const M = window.WAYEE_MODEL = {
     KEYS, uid, SLOT, STEP, toMin, toTime, slots, inOpen, load, capOf, sessionAt, catList, guessCat, items, menu,
     /* 後台儲存過的集合，會蓋掉 content.js 裡的範例；沒存過的集合沿用範例 */
+    /* 舊資料（主題課程 courses＋其他手作 crafts）合併成一份作品說明 works；代號不變，所以課表和網址都不會斷 */
+    toWorks(D) {
+      const cats = catList(D.tagGroups), out = [];
+      Object.entries(D.courses || {}).forEach(([id, c]) => { const p = c.page || {}; out.push({ id, name: c.name, fee: c.fee, published: c.published !== false, images: p.images || [], tags: p.tags || [], gallery: p.gallery || [], description: p.description || '', home: false, cat: guessCat(c.name, p.tags, cats) }); });
+      (D.crafts || []).forEach(c => { if (out.some(x => x.id === c.id)) return; const { wish, seats, ...rest } = c; out.push({ ...rest, home: !!wish, published: true, cat: c.cat !== undefined ? c.cat : guessCat(c.name, c.tags, cats) }); });
+      return out;
+    },
     merge(D, remote) {
       if (remote) KEYS.forEach(k => { if (remote[k] !== undefined && remote[k] !== null) D[k] = remote[k]; });
       return M.normalize(D);
@@ -65,10 +72,14 @@
           const [date, time, id, hot] = x; o = { date, time: time || '', hot: !!hot };
           if (themed[id]) o.course = id; else if (plain[id]) { o.title = plain[id].name; o.fee = plain[id].fee; } else { o.market = true; o.title = '市集擺攤'; }
         } else o = { time: '', ...x };
-        o.id = o.id || `s${i}`; return o;
+        o.id = o.id || `s${i}`;
+        if (o.items) o.items = o.items.map(it => it.type ? { ...it, type: 'work' } : it);   // 舊的 course／craft 類型一律視為作品
+        return o;
       });
       D.hero = (D.hero || []).map(h => ({ icon: 'arrow', ...h }));
       D.crafts = (D.crafts || []).map(c => ({ tags: [], images: [], ...c }));
+      if (!Array.isArray(D.works)) D.works = M.toWorks(D);
+      D.works = D.works.map(w => ({ tags: [], images: [], gallery: [], published: true, cat: '', ...w }));
       D.photos = (D.photos || []).map(p => Array.isArray(p) ? { image: p[0], tags: p.slice(1) } : p);
       D.settings = { capacity: 10, teachers: [], ...(D.settings || {}) };
       return D;
