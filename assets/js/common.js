@@ -248,7 +248,7 @@
   /* ───── LINE 登入（LIFF）─────
      每一頁都載入並 init（官方規定），但不會自動登入；只有按「用 LINE 預約」而且還沒登入時，才跳去 LINE 登入。
      跳走前把填好的資料放進回來的網址（?wd=…），登入回來後自動還原表單並送出。 */
-  const DRAFT_PARAM = 'wd', DRAFT_TTL = 30 * 60e3;
+  const DRAFT_PARAM = 'wd', DRAFT_KEY = 'wayee-draft', DRAFT_TTL = 30 * 60e3;
   W.liffReady = !D.liffId ? Promise.resolve(false) : new Promise(res => {
     const sc = document.createElement('script');
     sc.src = 'https://static.line-scdn.net/liff/edge/2/sdk.js';
@@ -261,7 +261,10 @@
     const draft = { w: form.id === 'dlgForm' ? 'dlg' : 'page', n: f.session.value, sl: f.slot.disabled ? '' : f.slot.value, c: on('cat') ? on('cat').value : '', k: on('work') ? on('work').value : '', p: f.people.value, t: Date.now() };
     const u = new URL(location.href); u.hash = '';
     [...u.searchParams.keys()].forEach(k => { if (/^liff|^code$|^state$|^friendship/.test(k) || k === DRAFT_PARAM) u.searchParams.delete(k); });
+    const back = u.toString();   // 回來要到的頁面（不含草稿）
     u.searchParams.set(DRAFT_PARAM, JSON.stringify(draft));
+    /* 手機的 LINE App 登入完常會回到網站首頁、網址上的資料會不見，所以同時存一份在這台裝置，回來後再導回原頁面 */
+    try { localStorage.setItem(DRAFT_KEY, JSON.stringify({ d: draft, back, u: u.toString() })); } catch { }
     showBusy('正在前往 LINE 登入…');
     liff.login({ redirectUri: u.toString() });
   };
@@ -279,10 +282,20 @@
     if (form.id !== 'dlgForm') form.scrollIntoView({ block: 'center' });
     form.requestSubmit();
   };
-  if (D.liffId && new URL(location.href).searchParams.has(DRAFT_PARAM)) {
-    Promise.all([W.liffReady, new Promise(r => window.WAYEE_BOOTED ? r() : document.addEventListener('wayee:ready', r, { once: true }))]).then(([ok]) => {
-      let d = null; try { d = JSON.parse(new URL(location.href).searchParams.get(DRAFT_PARAM)); } catch { }
+  const readSaved = () => { try { const v = JSON.parse(localStorage.getItem(DRAFT_KEY)); return v && v.d && Date.now() - v.d.t <= DRAFT_TTL ? v : null; } catch { return null; } };
+  const clearSaved = () => { try { localStorage.removeItem(DRAFT_KEY); } catch { } };
+  const here = () => { const u = new URL(location.href); u.hash = ''; u.searchParams.delete(DRAFT_PARAM); return u.toString(); };
+  if (D.liffId) {
+    const hasWd = new URL(location.href).searchParams.has(DRAFT_PARAM), saved = readSaved();
+    if (hasWd || saved) Promise.all([W.liffReady, new Promise(r => window.WAYEE_BOOTED ? r() : document.addEventListener('wayee:ready', r, { once: true }))]).then(([ok]) => {
+      let d = null;
+      if (hasWd) { try { d = JSON.parse(new URL(location.href).searchParams.get(DRAFT_PARAM)); } catch { } }
+      else if (ok && liff.isLoggedIn()) {   // 網址上的資料不見了（手機常見）：用這台裝置存的那份，必要時先導回原頁面
+        if (here() !== saved.back) { location.replace(saved.u); return; }
+        d = saved.d;
+      } else return;   // 沒有草稿網址、也還沒登入：一般瀏覽，不處理
       const u = new URL(location.href); u.searchParams.delete(DRAFT_PARAM); history.replaceState(null, '', u);   // 網址上不留這串資料
+      clearSaved();
       if (!d || Date.now() - d.t > DRAFT_TTL) return;
       if (!ok || !liff.isLoggedIn()) return W.toast('LINE 登入沒有完成，預約還沒送出');
       resume(d);
