@@ -1,5 +1,18 @@
 /* 啟動器：先讀 data/content.js（範例資料）→ 有設定 api 就向 Google Sheet 要最新內容 → 再依序載入這一頁要用的 js */
 (() => {
+  /* 從 LINE 登入回來時，網站內容（課程資料）還要幾秒才載入完。先蓋一層「正在送出預約」，避免客人以為壞了、中途關掉頁面 */
+  try {
+    const sp = new URL(location.href).searchParams, st = sp.get('liff.state') || '';
+    let saved = null; try { saved = JSON.parse(localStorage.getItem('wayee-draft')); } catch { }
+    const fresh = saved && saved.d && Date.now() - saved.d.t <= 30 * 60e3;
+    if (sp.has('wd') || /[?&]wd=|%3Fwd%3D|%26wd%3D/.test(st) || (fresh && (st || sp.has('code')))) {
+      const o = document.createElement('div'); o.id = 'earlyBusy';
+      o.style.cssText = 'position:fixed;inset:0;z-index:2147483000;background:rgba(60,40,40,.72);color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;font:16px/1.6 system-ui,sans-serif;text-align:center;padding:24px';
+      o.innerHTML = '<div style="width:44px;height:44px;border:4px solid rgba(255,255,255,.3);border-top-color:#fff;border-radius:50%;animation:eb 1s linear infinite"></div><div>LINE 登入完成<br>正在為你送出預約，請稍候…<br><small style="opacity:.8">請不要關閉這個頁面</small></div><style>@keyframes eb{to{transform:rotate(360deg)}}</style>';
+      (document.body || document.documentElement).appendChild(o);
+      setTimeout(() => o.remove(), 25000);   // 保險：最久 25 秒一定移除
+    }
+  } catch { }
   const me = document.currentScript, run = (me.dataset.run || '').split(',').filter(Boolean);
   const load = src => new Promise((ok, no) => { const s = document.createElement('script'); s.src = src; s.async = false; s.onload = ok; s.onerror = () => no(src); document.head.appendChild(s); });
   const timeout = (p, ms) => Promise.race([p, new Promise((_, no) => setTimeout(() => no('timeout'), ms))]);

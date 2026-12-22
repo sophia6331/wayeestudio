@@ -267,7 +267,7 @@ console.info('wayee build 20261222c');
     u.searchParams.set(DRAFT_PARAM, JSON.stringify(draft));
     /* 手機的 LINE App 登入完常會回到網站首頁、網址上的資料會不見，所以同時存一份在這台裝置，回來後再導回原頁面 */
     try { localStorage.setItem(DRAFT_KEY, JSON.stringify({ d: draft, back, u: u.toString() })); } catch { }
-    showBusy('正在前往 LINE 登入…');
+    showBusy('正在前往 LINE 登入…請稍候，登入後會自動完成預約');
     liff.login({ redirectUri: u.toString() });
   };
   const fire = (el, type, bubbles) => el.dispatchEvent(new Event(type, { bubbles: !!bubbles }));
@@ -304,7 +304,7 @@ console.info('wayee build 20261222c');
       if (!d || Date.now() - d.t > DRAFT_TTL) return;
       if (!ok || !liff.isLoggedIn()) return W.toast('LINE 登入沒有完成，預約還沒送出');
       resume(d);
-    });
+    }).finally(() => setTimeout(() => { const e = document.getElementById('earlyBusy'); if (e) e.remove(); }, 400));
   }
   /* 還不是官方帳號好友：預約還沒建立。加入後按「我已加入」，用同一份資料再送一次 */
   const gate = $('#friendGate'); let gateForm = null;
