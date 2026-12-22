@@ -1,4 +1,5 @@
 /* 各頁共用：Header、Footer、預約表單 pop out、提示訊息 */
+console.info('wayee build 20261222c');
 (() => {
   const D = window.WAYEE_DATA, page = document.body.dataset.page;
   const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)];
@@ -90,8 +91,9 @@
         <img src="${T.logoFooter}" alt="" width="94" height="110">
         <h2 tabindex="-1">預約成功！</h2>
         <p data-ok>確認訊息已傳到你的 LINE，<br>課前一天早上也會提醒你。</p>
-        <p data-nopush hidden>預約已經成立，不過確認訊息暫時沒傳出去，<br>老師會再跟你聯絡，也可以用 LINE 告訴我們。</p>
-        <button class="btn wide" data-close>完成</button>
+        <p data-nopush hidden>也歡迎加入 <a data-link="line" href="http://lin.ee/WptMq2aS" target="_blank" rel="noopener"><strong>LINE 官方帳號</strong></a> 方便連絡唷！</p>
+        <button class="btn wide" data-nopush hidden data-link="line">加入 LINE 官方帳號</button>
+        <button class="btn wide" data-ok data-close>完成</button>
         <small>${D.api ? '' : '這是設計預覽版，資料尚未送出。'}</small>
       </div>
     </dialog>
@@ -243,7 +245,7 @@
     };
   };
   W.openBooking = n => { W.mountForm(dlgForm, W.bookable, n); dlgForm.hidden = false; done.hidden = true; dlg.showModal(); };
-  W.showDone = (pushed = true) => { $('[data-ok]', done).hidden = !pushed; $('[data-nopush]', done).hidden = pushed; dlgForm.hidden = true; done.hidden = false; if (!dlg.open) dlg.showModal(); $('h2', done).focus(); };
+  W.showDone = (pushed = true) => { $$('[data-ok]', done).forEach(e => e.hidden = !pushed); $$('[data-nopush]', done).forEach(e => e.hidden = pushed); dlgForm.hidden = true; done.hidden = false; if (!dlg.open) dlg.showModal(); $('h2', done).focus(); };
 
   /* ───── LINE 登入（LIFF）─────
      每一頁都載入並 init（官方規定），但不會自動登入；只有按「用 LINE 預約」而且還沒登入時，才跳去 LINE 登入。
