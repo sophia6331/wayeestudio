@@ -12,8 +12,8 @@
     D.api = api || '';
     /* LINE 預約開關：config.js 的 liffLive 設 true 才對所有人開放；測試期在任何頁面網址加 ?line=1 就只有自己看到新流程 */
     const cfg = window.WAYEE_CONFIG || {};
-    if (/[?&]line=1(&|$)/.test(location.search)) { try { sessionStorage.setItem('wayee-line', '1'); } catch { } }
-    let tester = false; try { tester = sessionStorage.getItem('wayee-line') === '1'; } catch { }
+    if (/[?&]line=1(&|$)/.test(location.search)) { try { sessionStorage.setItem('wayee-line', '1'); localStorage.setItem('wayee-line', '1'); } catch { } }
+    let tester = false; try { tester = sessionStorage.getItem('wayee-line') === '1' || localStorage.getItem('wayee-line') === '1'; } catch { }
     D.liffId = cfg.liffId && (cfg.liffLive || tester) ? cfg.liffId : '';
     let remote = null;
     if (api) {

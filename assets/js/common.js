@@ -284,18 +284,21 @@
   };
   const readSaved = () => { try { const v = JSON.parse(localStorage.getItem(DRAFT_KEY)); return v && v.d && Date.now() - v.d.t <= DRAFT_TTL ? v : null; } catch { return null; } };
   const clearSaved = () => { try { localStorage.removeItem(DRAFT_KEY); } catch { } };
-  const here = () => { const u = new URL(location.href); u.hash = ''; u.searchParams.delete(DRAFT_PARAM); return u.toString(); };
   if (D.liffId) {
-    const hasWd = new URL(location.href).searchParams.has(DRAFT_PARAM), saved = readSaved();
-    if (hasWd || saved) Promise.all([W.liffReady, new Promise(r => window.WAYEE_BOOTED ? r() : document.addEventListener('wayee:ready', r, { once: true }))]).then(([ok]) => {
+    const sp = new URL(location.href).searchParams, saved = readSaved();
+    /* 手機登入回來常落在首頁（網址帶 ?liff.state=…）。LIFF init 之後只會把網址「改寫」成原頁面，畫面內容仍是首頁，所以 init 之後要再檢查一次 */
+    if (sp.has(DRAFT_PARAM) || sp.has('liff.state') || saved) Promise.all([W.liffReady, new Promise(r => window.WAYEE_BOOTED ? r() : document.addEventListener('wayee:ready', r, { once: true }))]).then(([ok]) => {
+      const wdNow = new URL(location.href).searchParams.get(DRAFT_PARAM);
       let d = null;
-      if (hasWd) { try { d = JSON.parse(new URL(location.href).searchParams.get(DRAFT_PARAM)); } catch { } }
-      else if (ok && liff.isLoggedIn()) {   // 網址上的資料不見了（手機常見）：用這台裝置存的那份，必要時先導回原頁面
-        if (here() !== saved.back) { location.replace(saved.u); return; }
-        d = saved.d;
-      } else return;   // 沒有草稿網址、也還沒登入：一般瀏覽，不處理
+      if (wdNow) { try { d = JSON.parse(wdNow); } catch { } }
+      else if (ok && saved && liff.isLoggedIn()) d = saved.d;   // 網址上的資料不見了：用這台裝置存的那份
+      else return;   // 一般瀏覽：不處理
+      if (d && d.w === 'page' && !$('.book-form:not(#dlgForm)')) {   // 預約是在課程頁填的，但現在畫面是別頁：整頁重新載入到正確的頁面
+        const target = wdNow ? location.href : saved.u;
+        try { if (sessionStorage.getItem('wayee-hop') !== target) { sessionStorage.setItem('wayee-hop', target); location.replace(target); return; } } catch { }
+      }
       const u = new URL(location.href); u.searchParams.delete(DRAFT_PARAM); history.replaceState(null, '', u);   // 網址上不留這串資料
-      clearSaved();
+      clearSaved(); try { sessionStorage.removeItem('wayee-hop'); } catch { }
       if (!d || Date.now() - d.t > DRAFT_TTL) return;
       if (!ok || !liff.isLoggedIn()) return W.toast('LINE 登入沒有完成，預約還沒送出');
       resume(d);
