@@ -232,6 +232,20 @@
   const cats = () => M.catList(S.tagGroups);
   const itemsOf = s => M.items(s, S.works, cats());
   const optionNames = s => [...(s.cats || []), ...itemsOf(s).map(i => i.name)];   // 開放日可能被預約的名稱
+  /* LINE 訊息狀態：只有「官網預約、用 LINE 登入」的才有 LINE 帳號可以傳；狀態由後台程式寫入，這裡只負責顯示與重送 */
+  const lineShort = st => /^已傳/.test(st || '') ? st : /^失敗/.test(st || '') ? '失敗' : /^略過/.test(st || '') ? '略過' : '未傳';
+  const resendLine = (btn, b, kind) => {
+    const field = kind === 'remind' ? 'remind' : 'confirm';
+    if (!confirm(`要重新傳「${field === 'remind' ? '提醒' : '確認'}訊息」給 ${b.nick} 嗎？`)) return;
+    busy(btn, '傳送中', async () => {
+      try { const r = await call('resendLine', { id: b.id, kind: field }); b[field] = r.status || '已傳（示範）'; toast('已重送'); }
+      catch (e) { b[field] = '失敗：' + e.message; toast(e.message); }
+      render();
+    });
+  };
+  const lineCell = b => !b.uid ? h('span', { class: 'hint' }, '—') : h('div', { class: 'linecell' }, [['確認', 'confirm'], ['提醒', 'remind']].map(([name, field]) => h('div', {},
+    h('span', { class: `badge ${/^已傳/.test(b[field] || '') ? 'ok' : /^失敗/.test(b[field] || '') ? 'bad' : /^略過/.test(b[field] || '') ? 'off' : 'man'}`, title: b[field] || '' }, `${name} ${lineShort(b[field])}`),
+    h('button', { class: 'btn small ghost', type: 'button', onclick: e => resendLine(e.currentTarget, b, field) }, '重送'))));
   function bookingDialog(b) {
     const isNew = !b.id, dl = h('dialog'), d = { ...b };
     const names = [...new Set([...S.schedule.flatMap(s => s.open ? optionNames(s) : [className(s)]), ...S.works.map(c => c.name)])];
@@ -301,8 +315,8 @@
           h('button', { class: 'btn small ghost', onclick: () => bookingDialog({ date: calSel, time: s.time, course: '', people: 1, nick: '', teacher: me(), note: '' }) }, '＋ 這個時段加預約')),
         s.classes.length > 0 && h('p', { class: 'prep' }, '開課行程：', s.classes.map(c => className(c)).join('、')),
         Object.keys(prep).length > 0 && h('p', { class: 'prep' }, '備課：', Object.entries(prep).map(([k, v]) => h('span', {}, h('b', {}, k), ` ${v} 人　`))),
-        s.books.length ? h('div', { class: 'tw' }, h('table', { class: 't' }, h('thead', {}, h('tr', {}, ['項目', '暱稱', '人數', '老師', '來源', '備註', '最新修改日', ''].map(x => h('th', {}, x)))),
-          h('tbody', {}, s.books.filter(mine).map(b => h('tr', {}, h('td', {}, b.course), h('td', {}, b.nick), h('td', {}, b.people), h('td', {}, b.teacher || h('span', { class: 'hint' }, '未指定')), h('td', {}, h('span', { class: `badge ${b.source === 'web' ? 'web' : 'man'}` }, b.source === 'web' ? '官網預約' : '老師輸入')), h('td', {}, b.note || ''), h('td', { class: 'hint', style: 'white-space:nowrap' }, fmtStamp(b.updatedAt || b.createdAt)), h('td', {}, h('button', { class: 'btn small ghost', onclick: () => bookingDialog(b) }, '編輯'))))))) : h('p', { class: 'hint' }, '目前沒有人預約。')));
+        s.books.length ? h('div', { class: 'tw' }, h('table', { class: 't' }, h('thead', {}, h('tr', {}, ['項目', '暱稱', '人數', '老師', '來源', 'LINE 訊息', '備註', '最新修改日', ''].map(x => h('th', {}, x)))),
+          h('tbody', {}, s.books.filter(mine).map(b => h('tr', {}, h('td', {}, b.course), h('td', {}, b.nick), h('td', {}, b.people), h('td', {}, b.teacher || h('span', { class: 'hint' }, '未指定')), h('td', {}, h('span', { class: `badge ${b.source === 'web' ? 'web' : 'man'}` }, b.source === 'web' ? '官網預約' : '老師輸入')), h('td', {}, lineCell(b)), h('td', {}, b.note || ''), h('td', { class: 'hint', style: 'white-space:nowrap' }, fmtStamp(b.updatedAt || b.createdAt)), h('td', {}, h('button', { class: 'btn small ghost', onclick: () => bookingDialog(b) }, '編輯'))))))) : h('p', { class: 'hint' }, '目前沒有人預約。')));
     });
   }
 
