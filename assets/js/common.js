@@ -91,8 +91,7 @@ console.info('wayee build 20261222c');
         <img src="${T.logoFooter}" alt="" width="94" height="110">
         <h2 tabindex="-1">預約成功！</h2>
         <p data-ok>確認訊息已傳到你的 LINE，<br>課前一天早上也會提醒你。</p>
-        <p data-nopush hidden>也歡迎加入 <a data-link="line" href="http://lin.ee/WptMq2aS" target="_blank" rel="noopener"><strong>LINE 官方帳號</strong></a> 方便連絡唷！</p>
-        <button class="btn wide" data-nopush hidden data-link="line">加入 LINE 官方帳號</button>
+        <button class="btn wide" data-nopush hidden data-close>再去逛逛</button>
         <button class="btn wide" data-ok data-close>完成</button>
         <small>${D.api ? '' : '這是設計預覽版，資料尚未送出。'}</small>
       </div>
@@ -102,7 +101,7 @@ console.info('wayee build 20261222c');
       <div class="gate">
         <img src="${T.logoFooter}" alt="" width="94" height="110">
         <h2 tabindex="-1">還差一步</h2>
-        <p>預約前請先加入官方帳號，<br>確認與課前提醒才傳得到你的 LINE。</p>
+        <p>請先加入 LINE 官方帳號，<br>方便我們課程聯絡唷！</p>
         <a class="btn wide gate-add" data-link="line" href="http://lin.ee/WptMq2aS" target="_blank" rel="noopener">加入官方帳號</a>
         <button type="button" class="btn wide ghost" data-retry>我已加入，繼續預約</button>
         <small>你填的資料都還在，不用重填。</small>
