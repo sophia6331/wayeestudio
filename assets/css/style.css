@@ -196,6 +196,15 @@ input[readonly]{background:var(--bg);border-color:transparent}
 #done img{margin:-4px auto 6px;width:auto;height:96px}
 #done p{margin-bottom:22px}
 #done small{display:block;margin-top:14px;color:var(--muted)}
+#friendGate .gate{text-align:center}
+#friendGate img{margin:-4px auto 6px;width:auto;height:96px}
+#friendGate p{margin-bottom:20px}
+#friendGate .btn.wide{margin-top:10px}
+#friendGate small{display:block;margin-top:14px;color:var(--muted)}
+.gate-add{background:#06C755;border-color:#06C755;color:#fff}
+.gate-add:hover{background:#05A847;border-color:#05A847}
+.line-note{margin:12px 0 0;text-align:center;font-size:.8rem;color:var(--muted);line-height:1.6}
+#done button.btn{margin-top:2px}
 #toast{position:fixed;z-index:40;left:50%;bottom:24px;translate:-50% 0;width:max-content;max-width:calc(100% - 32px);background:var(--ink);color:var(--bg);padding:10px 22px;border-radius:99px;opacity:0;pointer-events:none;transition:opacity .25s}
 #toast.show{opacity:1}
 #sending{text-align:center;overflow:hidden}
