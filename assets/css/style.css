@@ -384,3 +384,4 @@ a.card:hover img{transform:scale(1.05)}
   .arrow{display:none}
 }
 .carousel .pending-mask{inset:0 0 auto;aspect-ratio:3/4;pointer-events:none;border-radius:14px}
+#done [hidden]{display:none!important}
