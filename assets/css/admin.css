@@ -179,3 +179,10 @@ dialog.wide{width:min(620px,100% - 24px)}
 .k-safe{border:1px solid #E3BC62;background:#FFF4D6}
 .mv button.btn{width:auto;white-space:nowrap}
 @media (max-width:760px){.chip.two{font-size:.62rem;padding:1px 3px}.chip.two .r{gap:2px}}
+
+/* 作品說明清單：排序箭頭固定留在清單欄內，名稱太長就用 … 省略 */
+.split{grid-template-columns:300px minmax(0,1fr)}
+@media (max-width:860px){.split{grid-template-columns:minmax(0,1fr)}}
+.list{grid-template-columns:minmax(0,1fr)}
+.list .row>*{min-width:0}
+.list .row>.mv{flex:none!important;align-items:center}

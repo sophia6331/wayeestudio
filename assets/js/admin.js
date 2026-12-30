@@ -742,7 +742,7 @@
     app.replaceChildren(h('div', { class: 'shell' },
       h('nav', { class: 'side', 'aria-label': '後台選單' }, h('h1', {}, '微雨漫作 後台'), TABS.map(([k, n]) => h('button', { class: 'tab', 'aria-current': k === tab, onclick: () => { created = null; tab = k; localStorage.setItem('wayee-tab', k); render(); scrollTo(0, 0); } }, n + (dirtyIn(k) ? ' •' : ''))), h('span', { class: 'grow' }),
         who && h('p', { class: 'hint who' }, `${who.user}（${ROLE[who.role]}）`),
-        h('label', { class: 'hint' }, '我是哪位老師', meSel), h('a', { class: 'hint', href: 'index.html', target: '_blank' }, '看前台（聖誕版）'), h('a', { class: 'hint', href: 'index_original.html', target: '_blank' }, '看前台（常態版）'), h('button', { class: 'tab', onclick: async () => { try { await call('logout'); } catch { /* 登入已失效也照樣登出 */ } sessionStorage.removeItem('wayee-token'); location.reload(); } }, '登出')),
+        h('label', { class: 'hint' }, '我是哪位老師', meSel), h('a', { class: 'hint', href: 'index.html', target: '_blank' }, '看前台（新年版）'), h('a', { class: 'hint', href: 'index_original.html', target: '_blank' }, '看前台（常態版）'), h('button', { class: 'tab', onclick: async () => { try { await call('logout'); } catch { /* 登入已失效也照樣登出 */ } sessionStorage.removeItem('wayee-token'); location.reload(); } }, '登出')),
       main));
     paintSave();
     scrollTo(0, keepScroll);
