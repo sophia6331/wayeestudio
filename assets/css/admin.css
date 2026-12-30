@@ -186,3 +186,8 @@ dialog.wide{width:min(620px,100% - 24px)}
 .list{grid-template-columns:minmax(0,1fr)}
 .list .row>*{min-width:0}
 .list .row>.mv{flex:none!important;align-items:center}
+
+/* 作品清單：拖拉排序把手 */
+.list .row>.grip{flex:none;width:32px;display:grid;place-items:center;border:1px solid var(--line);border-radius:8px;background:#fff;color:var(--muted);font-size:1.1rem;cursor:grab;touch-action:none;user-select:none;-webkit-user-select:none}
+.list .row.dragging{opacity:.75;cursor:grabbing}
+.list .row.dragging button.item{border-color:var(--primary);box-shadow:0 8px 18px rgb(60 40 30/.22)}
