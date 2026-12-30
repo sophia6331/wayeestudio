@@ -364,13 +364,36 @@
 
   /* ═════════ 作品說明（主題課程＋其他手作合併） ═════════ */
   let workSel = 0;
+  /* 作品清單拖拉排序：按住 ⠿ 拖曳（滑鼠、手指都可以），放開後才改順序；靠近畫面上下緣會自動捲動 */
+  function dragSort(e, from) {
+    if (e.button) return;
+    e.preventDefault();
+    const row = e.currentTarget.closest('.row'), list = row.parentNode, a = S.works;
+    let y = e.clientY, frame = 0;
+    row.classList.add('dragging');
+    /* 移動的是旁邊的項目，被拖的那一列留在原地不重插，手指事件才不會中斷 */
+    const place = () => {
+      let n;
+      while ((n = row.previousElementSibling) && y < n.getBoundingClientRect().top + n.offsetHeight / 2) list.insertBefore(n, row.nextSibling);
+      while ((n = row.nextElementSibling) && y > n.getBoundingClientRect().top + n.offsetHeight / 2) list.insertBefore(n, row);
+    };
+    const tick = () => { const d = y < 90 ? -10 : y > innerHeight - 70 ? 10 : 0; if (d) { scrollBy(0, d); place(); } frame = requestAnimationFrame(tick); };
+    const move = ev => { y = ev.clientY; place(); };
+    const end = ev => {
+      cancelAnimationFrame(frame); removeEventListener('pointermove', move); removeEventListener('pointerup', end); removeEventListener('pointercancel', end);
+      const to = [...list.children].indexOf(row);
+      if (ev.type === 'pointerup' && to !== from) { const sel = a[workSel]; a.splice(to, 0, ...a.splice(from, 1)); workSel = a.indexOf(sel); mark('works'); }
+      render();
+    };
+    addEventListener('pointermove', move); addEventListener('pointerup', end); addEventListener('pointercancel', end);
+    frame = requestAnimationFrame(tick);
+  }
   function viewWorks(box) {
     curKeys = ['works']; const a = S.works; workSel = Math.max(0, Math.min(workSel, a.length - 1)); const c = a[workSel];
     const catOpts = cats();
-    box.append(h('p', { class: 'hint', style: 'margin-bottom:12px' }, '每個作品都有自己的介紹頁。「手作項目」很重要：官網預約時，沒有指定這個作品的日子，會列出今天起到下個月底「同手作項目」的時段。勾選「顯示在首頁」，作品會出現在首頁「手作作品」。左邊可以調順序。'));
+    box.append(h('p', { class: 'hint', style: 'margin-bottom:12px' }, '每個作品都有自己的介紹頁。「手作項目」很重要：官網預約時，沒有指定這個作品的日子，會列出今天起到下個月底「同手作項目」的時段。勾選「顯示在首頁」，作品會出現在首頁「手作作品」。按住左邊清單的 ⠿ 上下拖拉可以調順序。'));
     box.append(h('div', { class: 'split' },
-      h('div', {}, h('div', { class: 'list' }, a.map((x, i) => h('div', { class: 'row', style: 'gap:4px;flex-wrap:nowrap' }, watch(h('button', { class: 'item', style: 'flex:1', 'aria-current': i === workSel, onclick: () => { workSel = i; render(); } }, h('span', { class: 'n' }, x.name || '（未命名）'), x.home ? h('span', { class: 'badge' }, '首頁') : null, x.published === false ? h('span', { class: 'badge off' }, '下架') : null), 'works', x),
-        h('span', { class: 'mv', style: 'flex:0' }, h('button', { disabled: i === 0, onclick: () => { [a[i - 1], a[i]] = [a[i], a[i - 1]]; workSel = i - 1; mark('works'); render(); } }, '↑'), h('button', { disabled: i === a.length - 1, onclick: () => { [a[i + 1], a[i]] = [a[i], a[i + 1]]; workSel = i + 1; mark('works'); render(); } }, '↓'))))),
+      h('div', {}, h('div', { class: 'list' }, a.map((x, i) => h('div', { class: 'row', style: 'gap:4px;flex-wrap:nowrap' }, h('span', { class: 'grip', title: '按住拖拉調整順序', onpointerdown: e => dragSort(e, i) }, '⠿'), watch(h('button', { class: 'item', style: 'flex:1', 'aria-current': i === workSel, onclick: () => { workSel = i; render(); } }, h('span', { class: 'n' }, x.name || '（未命名）'), x.home ? h('span', { class: 'badge' }, '首頁') : null, x.published === false ? h('span', { class: 'badge off' }, '下架') : null), 'works', x),))),
         h('button', { class: 'btn', style: 'margin-top:10px;width:100%', onclick: () => { a.push({ id: slug(), name: '新作品', note: '', cat: catOpts[0] || '', tags: [], home: false, pending: true, published: true, images: [''], gallery: [], description: '', duration: '', technique: '', audience: '', fee: '' }); workSel = a.length - 1; mark('works'); render(); } }, '＋ 新增作品')),
       c ? watch(h('div', { class: 'card' },
         h('div', { class: 'row', style: 'align-items:center' }, h('h2', { style: 'margin:0;flex:2' }, c.name || '（未命名）'), CHK('上架（前台顯示這個作品頁）', c, 'published'),
